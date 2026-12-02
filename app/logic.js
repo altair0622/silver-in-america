@@ -51,7 +51,7 @@
     [/GAS_AND_ELECTRICITY/, '전기·가스'], [/_WATER$/, '수도'], [/SEWAGE|WASTE/, '쓰레기'],
     [/TELEPHONE/, '휴대폰'], [/INTERNET_AND_CABLE/, '인터넷'], [/_RENT$/, '월세'],
     [/INSURANCE/, '보험'], [/CREDIT_CARD_PAYMENT/, '카드값'], [/^LOAN_PAYMENTS/, '대출'],
-    [/TV_AND_MOVIES|MUSIC_AND_AUDIO/, '구독'], [/^MEDICAL/, '의료'],
+    [/TV_AND_MOVIES|MUSIC_AND_AUDIO/, '구독'], [/^MEDICAL/, '의료'], [/^HOME_IMPROVEMENT/, '집 관리'],
   ];
   const NAME_KIND = [
     [/\b(power|electric|energy|edison)\b/, '전기'], [/\bwater\b/, '수도'], [/\b(gas light|natural gas)\b/, '가스'],
@@ -73,7 +73,8 @@
   function recurring(txs) {
     const groups = new Map();
     for (const t of txs) {
-      if (!(t.amount > 0) || t.pending || !payee(t)) continue;
+      // 내 다른 통장·앱으로 옮긴 돈(TRANSFER_OUT)은 공과금이 아니다
+      if (!(t.amount > 0) || t.pending || !payee(t) || /^TRANSFER_/.test(t.category || '')) continue;
       const key = `${t.accountId}|${payee(t)}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(t);

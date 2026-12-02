@@ -615,7 +615,9 @@ function openPlaidLink(itemId) {
             try { resolve(await (itemId ? api('/api/relinked', { itemId }) : api('/api/exchange', { public_token }))); }
             catch (e) { reject(e); }
           },
-          onExit: err => err ? reject(new Error(err.display_message || err.error_message || '연결을 마치지 못했어요')) : resolve(null),
+          // 오류 코드를 같이 보여야 원인을 찾는다(비밀번호·계좌번호는 여기 오지 않는다)
+          onEvent: (name, m) => console.info('[plaid]', name, m.view_name || '', m.error_code || '', m.institution_name || ''),
+          onExit: err => err ? reject(new Error(`${err.display_message || err.error_message || '연결을 마치지 못했어요'} (${err.error_code || '코드 없음'})`)) : resolve(null),
         }).open();
       } catch (e) { reject(e); }
     };

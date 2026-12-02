@@ -86,6 +86,7 @@ test('recurring: 일정한 간격의 출금만 정기 출금으로, 종류·주�
     tx('n1', '2026-08-15', 15.49, 'NETFLIX.COM'), tx('n2', '2026-09-15', 15.49, 'NETFLIX.COM'),
     tx('k1', '2026-08-02', 80, 'KROGER'), tx('k2', '2026-08-09', 31, 'KROGER'), tx('k3', '2026-08-30', 64, 'KROGER'), // 불규칙 장보기
     tx('r1', '2026-09-01', -900, 'PAYROLL'), tx('r2', '2026-10-01', -900, 'PAYROLL'),                               // 들어온 돈
+    tx('s1', '2026-08-05', 200, 'TO SAVINGS', { category: 'TRANSFER_OUT_SAVINGS' }), tx('s2', '2026-09-05', 200, 'TO SAVINGS', { category: 'TRANSFER_OUT_SAVINGS' }), // 내 통장끼리
   ];
   assert.deepEqual(L.recurring(txs).map(x => [x.kind, x.cadence, x.dayFrom, x.dayTo, x.fixed]), [
     ['구독', '매달', 15, 15, true],
