@@ -133,7 +133,9 @@
   function candidates(bill, ym, txs, { graceDays = 3, last4 = '', due = dueDate(bill, ym) } = {}) {
     const wide = bill.every ? Math.floor(bill.every / 2) - 1 : 7;
     const from = addDays(due, -wide), to = addDays(due, bill.every ? Math.max(graceDays, wide) : graceDays + 7);
-    return txs.filter(t => t.amount > 0 && t.date >= from && t.date <= to && !(last4 && t.mask && last4 !== t.mask));
+    // 은행 자료로 만든 항목은 Plaid 분류(category)도 같아야 한다 — 같은 은행 이름의 '내 계좌 이체'가 모기지로 잡히지 않게
+    return txs.filter(t => t.amount > 0 && t.date >= from && t.date <= to && !(last4 && t.mask && last4 !== t.mask)
+      && !(bill.category && t.category && bill.category !== t.category));
   }
 
   // 아직 기록이 없는 항목마다 이름이 맞는 거래 중 예정일에 가장 가까운 것 하나. 한 거래는 한 항목에만 쓴다.

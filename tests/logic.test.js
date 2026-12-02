@@ -106,3 +106,12 @@ test('2주마다: 그 달의 회차 날짜와 회차별 매칭', () => {
   assert.deepEqual(L.matchMonth([lawn], '2026-12', txs).map(m => m.tx.id), ['t1', 't2']);
   assert.deepEqual(L.matchMonth([lawn], '2026-12', txs, { paidCount: () => 1 }).map(m => m.tx.id), ['t2']);
 });
+
+test('candidates: 항목에 분류가 있으면 같은 분류의 거래만', () => {
+  const bill = { dueDay: 1, category: 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' };
+  const txs = [
+    { id: 'm', date: '2026-10-01', amount: 2300, mask: '', category: 'LOAN_PAYMENTS_MORTGAGE_PAYMENT' },
+    { id: 'x', date: '2026-10-08', amount: 669, mask: '', category: 'TRANSFER_OUT_ACCOUNT_TRANSFER' },
+  ];
+  assert.deepEqual(L.candidates(bill, '2026-10', txs).map(t => t.id), ['m']);
+});

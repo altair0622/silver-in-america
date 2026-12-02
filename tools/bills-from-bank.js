@@ -36,11 +36,13 @@ for (const r of L.recurring(txs)) {
   const n = `${r.label}`.toLowerCase();
   const kind = KIND[r.kind] ?? (r.kind === '전기·가스' ? (/gas/.test(n) ? '가스' : '전기') : '기타');
   const amts = list.map(t => t.amount);
+  const cats = [...new Set(list.map(t => t.category).filter(Boolean))];
   d.bills.push({
     id: `b${d.bills.length + 1}`, vendor: merchant || title(r.label), bankMatch: r.label, kind,
     accountId: ids[r.accountId], dueDay: median(list.map(t => Number(t.date.slice(8)))),
     amountMin: Math.floor(Math.min(...amts)), amountMax: r.fixed ? '' : Math.ceil(Math.max(...amts)),
     method: 'auto', active: true, since: list.map(t => t.date).sort()[0].slice(0, 7),
+    ...(cats.length === 1 ? { category: cats[0] } : {}),
   });
 }
 
