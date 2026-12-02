@@ -26,6 +26,7 @@ test('nameMatches: 두 단어 업체는 두 단어가 다 맞아야 한다', () 
   assert.equal(L.nameMatches({ vendor: 'Xfinity' }, { name: 'COMCAST XFINITY 800', merchant: '' }), true);
   assert.equal(L.nameMatches({ vendor: 'Gwinnett County Water', bankMatch: 'GWINNETT CNTY' },
     { name: 'GWINNETT CNTY WATER RES', merchant: '' }), true);
+  assert.equal(L.nameMatches({ vendor: 'X', bankMatch: 'ONLINE PAYMENT ACME' }, { name: 'ONLINE PAYMENT OTHERCO', merchant: '' }), false);
 });
 
 test('candidates: 예정일 범위·출금·계좌 끝 4자리', () => {

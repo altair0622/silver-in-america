@@ -27,6 +27,7 @@
     { key: 'utility', label: '공과금', kinds: ['전기', '수도', '가스', '쓰레기'] },
     { key: 'telecom', label: '통신', kinds: ['인터넷', '휴대폰'] },
     { key: 'insurance', label: '보험', kinds: ['보험'] },
+    { key: 'home', label: '집·대출', kinds: ['집', '대출', '카드값'] },
   ];
   const OTHER_GROUP = { key: 'other', label: '기타', kinds: [] };
   function kindGroup(kind) { return KIND_GROUPS.find(g => g.kinds.includes(kind)) || OTHER_GROUP; }
@@ -110,6 +111,8 @@
     const want = words(bill.bankMatch || bill.vendor);
     if (!want.length) return false;
     const hit = want.filter(w => hay.includes(` ${w} `)).length;
+    // 은행 표시 이름(bankMatch)을 적었으면 그 단어가 다 맞아야 한다 — 'ONLINE PAYMENT …' 같은 흔한 말끼리 섞이지 않게.
+    if (bill.bankMatch) return hit === want.length;
     return hit >= Math.min(2, want.length); // 두 단어 이상이면 두 개는 맞아야 한다 (예: Georgia + Power)
   }
 
