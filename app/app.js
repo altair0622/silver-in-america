@@ -329,6 +329,7 @@ const paidAmount = (b, ym) => { const p = paymentFor(b.id, ym); return p && p.am
 
 function amountCell(b, ym) {
   if (b.since && b.since > ym) return '<td class="none">—</td>';
+  if (b.active === false && !paymentFor(b.id, ym)) return '<td class="none">—</td>'; // 목록에서 뺀 항목은 기록만
   const s = statusOf(b, ym);
   const link = inner => `<a href="#/check/${b.id}/${ym}">${inner}</a>`;
   if (s.key === 'wait') return `<td class="wait">${link('아직')}</td>`;
@@ -342,7 +343,9 @@ function amountCell(b, ym) {
 }
 
 function amountTableHtml(months) {
-  const bills = activeBills().filter(b => !b.since || b.since <= months[months.length - 1]);
+  // 목록에서 뺀 항목도 이 기간에 나간 기록이 있으면 보인다(예: 카드로 바꿔 더는 안 나가는 집값)
+  const bills = db.bills.filter(b => (b.active !== false && (!b.since || b.since <= months[months.length - 1]))
+    || (b.active === false && months.some(m => paymentFor(b.id, m))));
   const head = `<tr><th scope="col">항목</th>${months.map(m => `<th scope="col">${shortMonth(m)}</th>`).join('')}</tr>`;
   let body = '';
   for (const g of groupBills(bills)) {
@@ -357,8 +360,8 @@ function amountTableHtml(months) {
 
 function screenHistory() {
   const now = thisMonth();
-  // 이번 달까지 최근 세 달을 나란히 (412px 폰 한 화면에 들어가는 칸 수)
-  const months = [-2, -1, 0].map(n => addMonths(now, n)).filter(m => m >= firstMonth());
+  // 이번 달까지 최근 여섯 달을 나란히 (대표 12-02). 폰에서는 옆으로 밀어 보고, 항목 이름 칸은 고정.
+  const months = [-5, -4, -3, -2, -1, 0].map(n => addMonths(now, n)).filter(m => m >= firstMonth());
   const list = [];
   for (let ym = addMonths(now, -1); ym >= firstMonth(); ym = addMonths(ym, -1)) list.push(ym);
 
