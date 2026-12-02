@@ -95,3 +95,14 @@ test('recurring: 일정한 간격의 출금만 정기 출금으로, 종류·주�
     ['전기', '매달', 4, 6, false],
   ]);
 });
+
+test('2주마다: 그 달의 회차 날짜와 회차별 매칭', () => {
+  const lawn = { id: 'l', vendor: 'Lawn', bankMatch: 'green lawn', every: 14, anchor: '2026-11-03', accountId: 'a1' };
+  assert.deepEqual(L.dueDates(lawn, '2026-12'), ['2026-12-01', '2026-12-15', '2026-12-29']);
+  assert.equal(L.dueDate(lawn, '2026-12'), '2026-12-01');
+  assert.deepEqual(L.dueDates({ dueDay: 31 }, '2026-11'), ['2026-11-30']);
+  const tx = (id, date) => ({ id, date, amount: 60, name: 'GREEN LAWN LLC', merchant: '', mask: '' });
+  const txs = [tx('t1', '2026-12-02'), tx('t2', '2026-12-15'), tx('t3', '2026-11-17')];
+  assert.deepEqual(L.matchMonth([lawn], '2026-12', txs).map(m => m.tx.id), ['t1', 't2']);
+  assert.deepEqual(L.matchMonth([lawn], '2026-12', txs, { paidCount: () => 1 }).map(m => m.tx.id), ['t2']);
+});

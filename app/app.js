@@ -52,9 +52,12 @@ const shortMonth = ym => `${Number(ym.slice(5))}월`;
 /* ---------- 상태 계산 ---------- */
 
 function paymentFor(billId, ym) { return db.payments.find(p => p.billId === billId && p.month === ym); }
+const paymentsFor = (billId, ym) => db.payments.filter(p => p.billId === billId && p.month === ym);
+const cadenceText = b => (b.every ? `${b.every / 7}주마다` : `매월 ${b.dueDay}일`);
 
 // 상태는 세 가지만: paid(나감) / wait(아직) / missed(안 나감)
 function statusOf(bill, ym) {
+  if (bill.every) return statusOfRepeat(bill, ym);
   const p = paymentFor(bill.id, ym);
   if (p) return { key: 'paid', label: '✓ 나감', payment: p };
   const due = dueDate(bill, ym);
@@ -63,6 +66,25 @@ function statusOf(bill, ym) {
   if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
   if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요` };
   return { key: 'missed', label: '! 안 나감', detail: `${dayLabel(due)} 예정이었어요` };
+}
+
+// 2주마다: 지금까지 돌아온 회차가 다 나갔으면 '나감'(몇 번 중 몇 번), 빠진 회차가 있으면 그 회차 기준으로 아직/안 나감
+function statusOfRepeat(bill, ym) {
+  const dates = L.dueDates(bill, ym);
+  const pays = paymentsFor(bill.id, ym).sort((a, b) => String(a.paidDate).localeCompare(String(b.paidDate)));
+  const next = dates[pays.length];
+  const now = today();
+  if (pays.length && (!next || now < next)) {
+    const last = pays[pays.length - 1];
+    const total = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+    return { key: 'paid', label: '✓ 나감', payment: { ...last, amount: pays.some(p => p.amount != null) ? total : null },
+      count: `${dates.length}번 중 ${pays.length}번${next ? ` · 다음 ${dayLabel(next)}` : ''}` };
+  }
+  const deadline = addDays(next, db.graceDays);
+  const nth = dates.length > 1 ? `${dates.length}번 중 ${pays.length + 1}번째 · ` : '';
+  if (now < next) return { key: 'wait', label: '○ 아직', detail: `${nth}${dayLabel(next)} 예정` };
+  if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${nth}${dayLabel(next)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요` };
+  return { key: 'missed', label: '! 안 나감', detail: `${nth}${dayLabel(next)} 예정이었어요` };
 }
 
 function amountText(bill) {
@@ -164,7 +186,7 @@ function screenMonth(ym) {
     for (const b of g.items) {
       const s = st.get(b.id);
       const sub = s.key === 'paid'
-        ? `${dayLabel(s.payment.paidDate)} 나감${s.payment.amount != null ? ` · ${money(s.payment.amount)}` : ''}${s.payment.txId ? ' · 은행 확인' : ''}`
+        ? `${dayLabel(s.payment.paidDate)} 나감${s.count ? ` (${s.count})` : ''}${s.payment.amount != null ? ` · ${money(s.payment.amount)}` : ''}${s.payment.txId ? ' · 은행 확인' : ''}`
         : s.detail;
       // 종류별로 볼 때는 어느 통장·카드에서 나가는지를, 통장별로 볼 때는 종류를 보여 준다
       const where = db.groupBy === 'kind' ? (accountOf(b.accountId)?.name || '계좌 미지정') : b.kind;
@@ -207,7 +229,7 @@ function screenCheck(billId, ym) {
   const p = s.payment;
   let html = `<p class="muted">${monthLabel(ym)} · ${esc(accountText(accountOf(b.accountId)))}</p>
     <h2>${esc(b.vendor)} <span class="badge s-${s.key}">${s.label}</span></h2>
-    <p>${esc(b.kind)} · 매월 ${b.dueDay}일 · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
+    <p>${esc(b.kind)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
 
   if (s.key === 'missed') {
     html += `<div class="card warn"><b>왜 안 나갔을까요? (가능한 이유)</b><ul>
@@ -325,7 +347,8 @@ function screenBill(id) {
 /* ---------- 화면 4: 지난 기록 ---------- */
 
 // 아버님 피드백(11-18): 항목마다 달별 금액을 나란히, 한 달 합계도. 지난달과 많이 다르면 눈에 띄게만(판정은 사람이).
-const paidAmount = (b, ym) => { const p = paymentFor(b.id, ym); return p && p.amount != null ? Number(p.amount) : null; };
+// 한 달에 여러 번 나가는 항목(2주마다)은 그 달 합계
+const paidAmount = (b, ym) => { const ps = paymentsFor(b.id, ym).filter(p => p.amount != null); return ps.length ? ps.reduce((s, p) => s + Number(p.amount), 0) : null; };
 
 function amountCell(b, ym) {
   if (b.since && b.since > ym) return '<td class="none">—</td>';
@@ -336,7 +359,10 @@ function amountCell(b, ym) {
   if (s.key === 'missed') return `<td class="missed">${link('! 없음')}</td>`;
   const cur = paidAmount(b, ym);
   if (cur == null) return `<td>${link('✓')}</td>`;
-  const c = L.change(paidAmount(b, addMonths(ym, -1)), cur);
+  // 2주마다 항목은 달마다 나가는 횟수(2~3번)가 달라 합계가 출렁이므로 횟수가 같을 때만 비교한다
+  const prev = addMonths(ym, -1);
+  const sameCount = !b.every || paymentsFor(b.id, prev).length === paymentsFor(b.id, ym).length;
+  const c = sameCount ? L.change(paidAmount(b, prev), cur) : null;
   if (!c || !c.flag) return `<td>${link(`$${Math.round(cur)}`)}</td>`;
   const up = c.diff > 0;
   return `<td class="flag">${link(`$${Math.round(cur)}<small>${up ? '▲' : '▼'} ${Math.round(Math.abs(c.pct) * 100)}%</small>`)}</td>`;
@@ -587,7 +613,7 @@ function applyMatches(ym, txs) {
   const matches = L.matchMonth(billsIn(ym), ym, txs, {
     graceDays: db.graceDays,
     last4Of: id => accountOf(id)?.last4 || '',
-    isPaid: id => Boolean(paymentFor(id, ym)),
+    paidCount: id => paymentsFor(id, ym).length,
     used: new Set(db.payments.map(p => p.txId).filter(Boolean)),
   });
   for (const { bill, tx } of matches) {

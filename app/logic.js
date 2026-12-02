@@ -18,7 +18,19 @@
     return `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
   }
   // 예정일이 31일인데 그 달이 30일까지면 말일로 본다
-  function dueDate(bill, ym) { return `${ym}-${pad(Math.min(bill.dueDay, daysInMonth(ym)))}`; }
+  function dueDate(bill, ym) {
+    if (bill.every && bill.anchor) return dueDates(bill, ym)[0];
+    return `${ym}-${pad(Math.min(bill.dueDay, daysInMonth(ym)))}`;
+  }
+  // 그 달에 나갈 날짜들. 보통은 한 번, '2주마다'(every: 14, anchor: 실제로 나간 한 날짜)는 두세 번.
+  function dueDates(bill, ym) {
+    if (!bill.every || !bill.anchor) return [dueDate(bill, ym)];
+    const step = bill.every * 864e5, a = Date.parse(bill.anchor);
+    const start = Date.parse(`${ym}-01`), end = Date.parse(`${ym}-${pad(daysInMonth(ym))}`);
+    const out = [];
+    for (let t = a + Math.ceil((start - a) / step) * step; t <= end; t += step) out.push(new Date(t).toISOString().slice(0, 10));
+    return out;
+  }
 
   /* ---------- 묶음 ---------- */
 
@@ -117,24 +129,27 @@
   }
 
   // 예정일 7일 전 ~ 예정일+유예+7일 사이의 출금(양수 금액). 계좌 끝 4자리가 둘 다 있으면 같아야 한다.
-  function candidates(bill, ym, txs, { graceDays = 3, last4 = '' } = {}) {
-    const due = dueDate(bill, ym);
-    const from = addDays(due, -7), to = addDays(due, graceDays + 7);
+  // 2주마다 나가는 항목은 앞뒤 회차와 겹치지 않게 범위를 좁힌다(예정일 6일 전 ~ 6일 뒤).
+  function candidates(bill, ym, txs, { graceDays = 3, last4 = '', due = dueDate(bill, ym) } = {}) {
+    const wide = bill.every ? Math.floor(bill.every / 2) - 1 : 7;
+    const from = addDays(due, -wide), to = addDays(due, bill.every ? Math.max(graceDays, wide) : graceDays + 7);
     return txs.filter(t => t.amount > 0 && t.date >= from && t.date <= to && !(last4 && t.mask && last4 !== t.mask));
   }
 
   // 아직 기록이 없는 항목마다 이름이 맞는 거래 중 예정일에 가장 가까운 것 하나. 한 거래는 한 항목에만 쓴다.
-  function matchMonth(bills, ym, txs, { graceDays = 3, last4Of = () => '', isPaid = () => false, used = new Set() } = {}) {
+  // 2주마다 항목은 회차마다 하나씩 찾는다(paidCount = 이미 기록된 회차 수).
+  function matchMonth(bills, ym, txs, { graceDays = 3, last4Of = () => '', isPaid = () => false, paidCount = id => (isPaid(id) ? 99 : 0), used = new Set() } = {}) {
     const out = [];
     for (const b of bills) {
-      if (isPaid(b.id)) continue;
-      const due = Date.parse(dueDate(b, ym));
-      const hit = candidates(b, ym, txs, { graceDays, last4: last4Of(b.accountId) })
-        .filter(t => !used.has(t.id) && nameMatches(b, t))
-        .sort((x, y) => Math.abs(Date.parse(x.date) - due) - Math.abs(Date.parse(y.date) - due))[0];
-      if (!hit) continue;
-      used.add(hit.id);
-      out.push({ bill: b, tx: hit });
+      for (const day of dueDates(b, ym).slice(paidCount(b.id))) {
+        const due = Date.parse(day);
+        const hit = candidates(b, ym, txs, { graceDays, last4: last4Of(b.accountId), due: day })
+          .filter(t => !used.has(t.id) && nameMatches(b, t))
+          .sort((x, y) => Math.abs(Date.parse(x.date) - due) - Math.abs(Date.parse(y.date) - due))[0];
+        if (!hit) continue;
+        used.add(hit.id);
+        out.push({ bill: b, tx: hit });
+      }
     }
     return out;
   }
@@ -151,7 +166,7 @@
     return { diff, pct, flag: Math.abs(pct) >= CHANGE_PCT && Math.abs(diff) >= CHANGE_USD };
   }
 
-  const api = { pad, daysInMonth, addMonths, addDays, dueDate, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, candidates, matchMonth, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;
