@@ -27,7 +27,7 @@
     { key: 'utility', label: '공과금', kinds: ['전기', '수도', '가스', '쓰레기'] },
     { key: 'telecom', label: '통신', kinds: ['인터넷', '휴대폰'] },
     { key: 'insurance', label: '보험', kinds: ['보험'] },
-    { key: 'home', label: '집·대출', kinds: ['집', '대출', '카드값'] },
+    { key: 'home', label: '집·대출', kinds: ['모기지', '집', '대출', '카드값'] },
   ];
   const OTHER_GROUP = { key: 'other', label: '기타', kinds: [] };
   function kindGroup(kind) { return KIND_GROUPS.find(g => g.kinds.includes(kind)) || OTHER_GROUP; }
