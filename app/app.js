@@ -8,7 +8,7 @@
 const STORE_KEY = 'silver-bills-v1';
 const SAMPLE_VERSION = 2; // 2: Plaid 형식 거래에서 만든 4달치 샘플
 
-const KINDS = ['전기', '수도', '가스', '인터넷', '휴대폰', '보험', '쓰레기', '모기지', '집', '대출', '카드값', '구독', '집 관리', '기타'];
+const KINDS = ['전기', '수도', '가스', '인터넷', '휴대폰', '보험', '쓰레기', '모기지', '집', '자동차', '대출', '카드값', '구독', '집 관리', '기타'];
 const METHODS = { auto: '자동이체', card: '카드 자동결제', manual: '직접 냄' };
 
 // '안 나감'일 때 보여주는 이유 후보. 납부 방식에 따라 다르게 보인다.
@@ -21,7 +21,7 @@ const REASONS = {
 /* ---------- 저장 ---------- */
 
 function emptyData() {
-  return { version: 1, sample: false, graceDays: 3, groupBy: 'account', familyNote: '', familyName: '', accounts: [], bills: [], payments: [] };
+  return { version: 1, sample: false, graceDays: 3, groupBy: 'kind', familyNote: '', familyName: '', accounts: [], bills: [], payments: [] };
 }
 
 function load() {
@@ -107,11 +107,16 @@ const firstMonth = () => activeBills().reduce((m, b) => (b.since && b.since < m 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // 고른 묶음(통장·카드별 / 종류별)으로 나눈다. 묶음 안은 예정일 순.
+// 화면에 크게 보이는 이름: 직접 붙인 이름(예: 엄마 휴대폰) → 없으면 종류(예: 모기지). 회사 이름은 작게.
+const billName = b => b.label || b.kind;
+const catOf = b => L.kindGroup(b.kind).key;
+const catHead = (title, key) => (key ? `<h3 class="cat-head cat-${key}"><i aria-hidden="true"></i>${esc(title)}</h3>` : `<h3>${esc(title)}</h3>`);
+
 function groupBills(bills) {
   const byDue = (x, y) => x.dueDay - y.dueDay;
   if (db.groupBy === 'kind') {
     return [...L.KIND_GROUPS, L.OTHER_GROUP]
-      .map(g => ({ title: g.label, items: bills.filter(b => L.kindGroup(b.kind).key === g.key).sort(byDue) }))
+      .map(g => ({ title: g.label, key: g.key, items: bills.filter(b => L.kindGroup(b.kind).key === g.key).sort(byDue) }))
       .filter(g => g.items.length);
   }
   const groups = db.accounts.map(a => ({
@@ -182,16 +187,16 @@ function screenMonth(ym) {
   if (bills.length) html += groupSwitchHtml();
 
   for (const g of groupBills(bills)) {
-    html += `<h3>${esc(g.title)}</h3>`;
+    html += catHead(g.title, g.key);
     for (const b of g.items) {
       const s = st.get(b.id);
       const sub = s.key === 'paid'
         ? `${dayLabel(s.payment.paidDate)} 나감${s.count ? ` (${s.count})` : ''}${s.payment.amount != null ? ` · ${money(s.payment.amount)}` : ''}${s.payment.txId ? ' · 은행 확인' : ''}`
         : s.detail;
-      // 종류별로 볼 때는 어느 통장·카드에서 나가는지를, 통장별로 볼 때는 종류를 보여 준다
-      const where = db.groupBy === 'kind' ? (accountOf(b.accountId)?.name || '계좌 미지정') : b.kind;
-      html += `<a class="bill ${s.key === 'missed' ? 'missed' : ''}" href="#/check/${b.id}/${ym}">
-        <div class="who"><b>${esc(b.vendor)}</b><span>${esc(where)} · ${esc(sub)}</span></div>
+      // 큰 글씨 = 무슨 돈(종류), 작은 글씨 = 회사 · (종류별로 볼 때) 어느 통장 · 상태. 왼쪽 색 띠 = 큰 묶음
+      const where = db.groupBy === 'kind' ? ` · ${accountOf(b.accountId)?.name || '계좌 미지정'}` : '';
+      html += `<a class="bill cat-${catOf(b)} ${s.key === 'missed' ? 'missed' : ''}" href="#/check/${b.id}/${ym}">
+        <div class="who"><b>${esc(billName(b))}</b><span>${esc(b.vendor)}${esc(where)}</span><span>${esc(sub)}</span></div>
         <span class="badge s-${s.key}">${s.label}</span></a>`;
     }
   }
@@ -228,8 +233,8 @@ function screenCheck(billId, ym) {
   const s = statusOf(b, ym);
   const p = s.payment;
   let html = `<p class="muted">${monthLabel(ym)} · ${esc(accountText(accountOf(b.accountId)))}</p>
-    <h2>${esc(b.vendor)} <span class="badge s-${s.key}">${s.label}</span></h2>
-    <p>${esc(b.kind)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
+    <h2>${esc(billName(b))} <span class="badge s-${s.key}">${s.label}</span></h2>
+    <p>${esc(b.vendor)} · ${esc(L.kindGroup(b.kind).label)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
 
   if (s.key === 'missed') {
     html += `<div class="card warn"><b>왜 안 나갔을까요? (가능한 이유)</b><ul>
@@ -310,6 +315,8 @@ function screenBill(id) {
     <input id="v" required value="${esc(b.vendor)}" placeholder="예: Georgia Power" autocomplete="off">
     <label for="k">종류</label>
     <select id="k">${KINDS.map(k => opt(k, k, b.kind)).join('')}</select>
+    <label for="lb">화면에 보일 이름 (선택)</label>
+    <input id="lb" value="${esc(b.label || '')}" placeholder="비우면 종류 이름 (예: 엄마 휴대폰)" autocomplete="off">
     <label for="ac">어느 계좌에서 나가나요?</label>
     <select id="ac">${db.accounts.map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
     <label for="dd">매월 며칠에 나가나요?</label>
@@ -335,7 +342,7 @@ function screenBill(id) {
     const val = x => document.getElementById(x).value;
     const lo = val('lo'), hi = val('hi');
     Object.assign(b, { vendor: val('v').trim(), kind: val('k'), accountId: val('ac'), dueDay: Number(val('dd')),
-      amountMin: lo === '' ? '' : Number(lo), amountMax: hi === '' ? '' : Number(hi), method: val('m'), bankMatch: val('bm').trim() });
+      amountMin: lo === '' ? '' : Number(lo), amountMax: hi === '' ? '' : Number(hi), method: val('m'), bankMatch: val('bm').trim(), label: val('lb').trim() });
     if (isNew) { b.id = uid(); b.active = true; b.since = thisMonth(); db.bills.push(b); }
     save(); go('#/');
   };
@@ -375,8 +382,8 @@ function amountTableHtml(months) {
   const head = `<tr><th scope="col">항목</th>${months.map(m => `<th scope="col">${shortMonth(m)}</th>`).join('')}</tr>`;
   let body = '';
   for (const g of groupBills(bills)) {
-    body += `<tr class="grp"><th colspan="${months.length + 1}" scope="rowgroup">${esc(g.title)}</th></tr>`;
-    for (const b of g.items) body += `<tr><th scope="row">${esc(b.vendor)}</th>${months.map(m => amountCell(b, m)).join('')}</tr>`;
+    body += `<tr class="grp"><th colspan="${months.length + 1}" scope="rowgroup"${g.key ? ` class="cat-head cat-${g.key}"` : ''}>${g.key ? '<i aria-hidden="true"></i>' : ''}${esc(g.title)}</th></tr>`;
+    for (const b of g.items) body += `<tr><th scope="row" class="cat-row cat-${catOf(b)}">${esc(billName(b))}<small>${esc(b.vendor)}</small></th>${months.map(m => amountCell(b, m)).join('')}</tr>`;
   }
   const totals = months.map(m => bills.reduce((sum, b) => sum + (paidAmount(b, m) || 0), 0));
   const foot = `<tr class="total"><th scope="row">합계</th>${totals.map(t => `<td>$${Math.round(t).toLocaleString('en-US')}</td>`).join('')}</tr>`;

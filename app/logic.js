@@ -35,11 +35,13 @@
   /* ---------- 묶음 ---------- */
 
   // 아버님 피드백(11-18): 통장·카드별 말고 종류별(공과금·보험·통신)로도 보고 싶다
+  // 대표 12-02: 회사 이름보다 '무슨 돈인지'가 먼저 보이게 — 큰 묶음마다 색을 하나씩(app/style.css --c-*)
   const KIND_GROUPS = [
-    { key: 'utility', label: '공과금', kinds: ['전기', '수도', '가스', '쓰레기'] },
-    { key: 'telecom', label: '통신', kinds: ['인터넷', '휴대폰'] },
+    { key: 'home', label: '집', kinds: ['모기지', '집', '집 관리'] },
+    { key: 'utility', label: '공과금', kinds: ['전기', '가스', '수도', '쓰레기'] },
+    { key: 'loan', label: '대출·카드', kinds: ['자동차', '대출', '카드값'] },
     { key: 'insurance', label: '보험', kinds: ['보험'] },
-    { key: 'home', label: '집·대출', kinds: ['모기지', '집', '대출', '카드값'] },
+    { key: 'telecom', label: '통신·구독', kinds: ['인터넷', '휴대폰', '구독'] },
   ];
   const OTHER_GROUP = { key: 'other', label: '기타', kinds: [] };
   function kindGroup(kind) { return KIND_GROUPS.find(g => g.kinds.includes(kind)) || OTHER_GROUP; }

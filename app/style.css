@@ -22,6 +22,8 @@
   --note: #2d4a8a;
   --note-bg: #fffdf3;
   --note-line: #c9b26b;
+  /* 큰 묶음 색 — 상태색(초록·노랑·빨강)과 겹치지 않게 고름. 색만으로 구분하지 않고 묶음 이름을 늘 같이 쓴다 */
+  --c-home: #4338ca; --c-utility: #0e7490; --c-loan: #8a5a2b; --c-insurance: #9d174d; --c-telecom: #475569; --c-other: #8b93a1;
   color-scheme: light;
   font-size: 18px;
 }
@@ -45,6 +47,7 @@
     --note: #b8c9f2;
     --note-bg: #1f1d14;
     --note-line: #6b5d2e;
+    --c-home: #a5b4fc; --c-utility: #67e8f9; --c-loan: #e0b48a; --c-insurance: #f9a8d4; --c-telecom: #cbd5e1; --c-other: #8b93a1;
     color-scheme: dark;
   }
 }
@@ -114,8 +117,19 @@ p { margin: 8px 0; }
 }
 .bill .who { flex: 1; min-width: 0; }
 .bill .who b { display: block; font-size: 1.1rem; }
-.bill .who span { color: var(--muted); font-size: .9rem; }
+.bill .who span { display: block; color: var(--muted); font-size: .9rem; }
 .bill.missed { border-color: var(--bad); border-width: 2px; }
+.bill[class*="cat-"] { border-left: 8px solid var(--cat); }
+
+/* 큰 묶음 색 */
+.cat-home { --cat: var(--c-home); } .cat-utility { --cat: var(--c-utility); } .cat-loan { --cat: var(--c-loan); }
+.cat-insurance { --cat: var(--c-insurance); } .cat-telecom { --cat: var(--c-telecom); } .cat-other { --cat: var(--c-other); }
+.cat-head { display: flex; align-items: center; gap: 8px; color: var(--cat); }
+.cat-head i { flex: none; width: 14px; height: 14px; border-radius: 4px; background: var(--cat); }
+.amounts tr.grp th.cat-head { display: table-cell; color: var(--cat); }
+.amounts tr.grp th.cat-head i { display: inline-block; vertical-align: -1px; margin-right: 6px; }
+.amounts tbody th.cat-row { border-left: 5px solid var(--cat); padding-left: 8px; }
+.amounts tbody th small { display: block; font-weight: 400; color: var(--muted); font-size: .78rem; }
 
 .badge { flex: none; padding: 4px 10px; border-radius: 10px; font-weight: 700; white-space: nowrap; }
 .s-paid { background: var(--ok-bg); color: var(--ok); }

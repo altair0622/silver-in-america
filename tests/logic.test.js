@@ -68,7 +68,9 @@ test('change: 30% 이상이면서 $20 이상일 때만 표시', () => {
 
 test('kindGroup: 종류별 묶음', () => {
   assert.equal(L.kindGroup('전기').label, '공과금');
-  assert.equal(L.kindGroup('휴대폰').label, '통신');
+  assert.equal(L.kindGroup('휴대폰').label, '통신·구독');
+  assert.equal(L.kindGroup('모기지').label, '집');
+  assert.equal(L.kindGroup('대출').key, 'loan');
   assert.equal(L.kindGroup('보험').label, '보험');
   assert.equal(L.kindGroup('기타').label, '기타');
 });
