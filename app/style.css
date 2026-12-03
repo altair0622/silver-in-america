@@ -152,6 +152,9 @@ p { margin: 8px 0; }
 .card.warn { border-color: var(--bad); background: var(--bad-bg); }
 .card.warn ul { margin: 8px 0; padding-left: 1.2em; }
 .card.warn li { margin: 4px 0; }
+.card.todo { border-color: var(--note-line); background: var(--note-bg); }
+.card.todo li { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+.card.todo li .btn { width: auto; flex: none; margin: 0; }
 
 /* 인간다움 한 스푼: 자녀가 직접 쓴 한마디 */
 .family-note {

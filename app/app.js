@@ -22,7 +22,7 @@ const REASONS = {
 /* ---------- 저장 ---------- */
 
 function emptyData() {
-  return { version: 1, sample: false, graceDays: 3, groupBy: 'kind', familyNote: '', familyName: '', accounts: [], bills: [], payments: [] };
+  return { version: 1, sample: false, graceDays: 3, groupBy: 'kind', familyNote: '', familyName: '', accounts: [], bills: [], payments: [], todos: [] };
 }
 
 function load() {
@@ -192,7 +192,7 @@ function screenMonth(ym) {
   </div>`;
   if (counts.missed) html += '<p class="lead bad">빨간 항목을 눌러 이유를 보세요.</p>';
   else if (bills.length && counts.wait === 0) html += '<p class="lead ok">이번 달 모두 나갔어요.</p>';
-  if (isNow) html += relinkHtml();
+  if (isNow) html += relinkHtml() + todosHtml();
   if (bankReady() && counts.paid < bills.length) {
     html += '<button class="btn" id="bankcheck">은행에서 확인하기</button><p id="bankmsg" class="hint" aria-live="polite"></p>';
   }
@@ -230,6 +230,7 @@ function screenMonth(ym) {
   render(isNow ? '이번 달 한눈에' : monthLabel(ym), html, isNow ? 'home' : 'history');
   bindGroupSwitch(() => screenMonth(ym));
   bindRelink(() => screenMonth(ym));
+  bindTodos(() => screenMonth(ym));
 
   const bc = document.getElementById('bankcheck');
   if (bc) bc.onclick = async () => {
@@ -246,6 +247,18 @@ function screenMonth(ym) {
       document.getElementById('bankmsg').textContent = `가져오지 못했어요: ${e.message}`;
     }
   };
+}
+
+// 확인할 것: 아직 무엇인지 몰라 목록에 안 넣은 출금 등 — 가족이 알아보고 '알아봤어요'로 지운다(대표 12-02)
+function todosHtml() {
+  if (!db.todos?.length) return '';
+  return `<div class="card todo"><b>확인할 것 ${db.todos.length}개</b><ul class="list-plain">
+    ${db.todos.map((t, i) => `<li>${esc(t)} <button class="btn ghost small-btn" data-todo="${i}">알아봤어요</button></li>`).join('')}</ul></div>`;
+}
+function bindTodos(redraw) {
+  view.querySelectorAll('[data-todo]').forEach(btn => btn.onclick = () => {
+    db.todos.splice(Number(btn.dataset.todo), 1); save(); redraw();
+  });
 }
 
 /* ---------- 화면 2: 확인 체크 ---------- */
@@ -490,6 +503,11 @@ function screenSettings() {
     <label for="nm">쓴 사람</label><input id="nm" value="${esc(db.familyName)}" placeholder="예: 지원">
     <button class="btn ghost" type="submit">한마디 저장</button></form>
 
+    <h2>확인할 것</h2><p class="hint">무엇인지 아직 모르는 출금 등을 적어 두면 이번 달 화면 위에 보여요.</p>
+    ${todosHtml()}
+    <form id="ft"><label for="td">새로 적기</label><input id="td" required placeholder="예: 매달 4일쯤 나가는 웹 결제 — 무슨 카드?">
+    <button class="btn ghost" type="submit">+ 확인할 것 추가</button></form>
+
     <h2>기다리는 날짜</h2>
     <label for="g">예정일이 지나고 며칠까지 "아직"으로 볼까요?</label>
     <select id="g">${[0, 1, 2, 3, 5, 7].map(n => `<option value="${n}" ${n === db.graceDays ? 'selected' : ''}>${n}일</option>`).join('')}</select>
@@ -524,6 +542,8 @@ function screenSettings() {
   bindRelink(screenSettings);
   if ($('sbx')) $('sbx').onclick = () => connect($('sbx'), () => api('/api/sandbox-connect', {}));
   $('fn').onsubmit = e => { e.preventDefault(); db.familyNote = $('nt').value.trim(); db.familyName = $('nm').value.trim(); save(); alert('저장했어요.'); };
+  $('ft').onsubmit = e => { e.preventDefault(); (db.todos ||= []).push($('td').value.trim()); save(); screenSettings(); };
+  bindTodos(screenSettings);
   $('g').onchange = () => { db.graceDays = Number($('g').value); save(); };
   $('exp').onclick = () => {
     const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
