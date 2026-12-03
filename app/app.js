@@ -79,23 +79,24 @@ function statusOf(bill, ym) {
   return { key: 'missed', label: '! 안 나감', detail: `${dayLabel(due)} 예정이었어요${how}` };
 }
 
-// 2주마다: 지금까지 돌아온 회차가 다 나갔으면 '나감'(몇 번 중 몇 번), 빠진 회차가 있으면 그 회차 기준으로 아직/안 나감
+// 2주마다: 그 달 회차(2~3번)가 다 나가야 '나감'. 아니면 상태를 먼저 "○ 아직 (1/3)", 날짜는 회차마다(서연 12-02)
 function statusOfRepeat(bill, ym) {
   const dates = L.dueDates(bill, ym);
   const pays = paymentsFor(bill.id, ym).sort((a, b) => String(a.paidDate).localeCompare(String(b.paidDate)));
-  const next = dates[pays.length];
-  const now = today();
-  if (pays.length && (!next || now < next)) {
+  const n = dates.length, k = Math.min(pays.length, n);
+  if (k >= n) {
     const last = pays[pays.length - 1];
     const total = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
     return { key: 'paid', label: '✓ 나감', payment: { ...last, amount: pays.some(p => p.amount != null) ? total : null },
-      count: `${dates.length}번 중 ${pays.length}번${next ? ` · 다음 ${dayLabel(next)}` : ''}` };
+      count: n > 1 ? `${n}번 모두` : '' };
   }
+  const next = dates[k];
   const deadline = addDays(next, db.graceDays);
-  const nth = dates.length > 1 ? `${dates.length}번 중 ${pays.length + 1}번째 · ` : '';
-  if (now < next) return { key: 'wait', label: '○ 아직', detail: `${nth}${dayLabel(next)} 예정` };
-  if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${nth}${dayLabel(next)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요` };
-  return { key: 'missed', label: '! 안 나감', detail: `${nth}${dayLabel(next)} 예정이었어요` };
+  const now = today();
+  const frac = n > 1 ? ` (${k}/${n})` : '';
+  const days = [...pays.slice(0, k).map(p => `${dayLabel(p.paidDate)} 나감`), ...dates.slice(k).map(d => `${dayLabel(d)} 예정`)].join(' · ');
+  if (now <= deadline) return { key: 'wait', label: `○ 아직${frac}`, detail: days };
+  return { key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(next)} 예정이었어요 · ${days}` };
 }
 
 function amountText(bill) {
@@ -120,7 +121,8 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 
 // 고른 묶음(통장·카드별 / 종류별)으로 나눈다. 묶음 안은 예정일 순.
 // 화면에 크게 보이는 이름: 직접 붙인 이름(예: 엄마 휴대폰) → 없으면 종류(예: 모기지). 회사 이름은 작게.
-const billName = b => b.label || b.kind;
+// 종류가 묶음 이름과 같으면(예: 보험 묶음의 '보험') '무슨 돈'이 안 되므로 회사 이름을 붙인다(서연 12-02)
+const billName = b => b.label || (b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
 const catOf = b => L.kindGroup(b.kind).key;
 const catHead = (title, key) => (key ? `<h3 class="cat-head cat-${key}"><i aria-hidden="true"></i>${esc(title)}</h3>` : `<h3>${esc(title)}</h3>`);
 
@@ -208,7 +210,7 @@ function screenMonth(ym) {
       // 큰 글씨 = 무슨 돈(종류), 작은 글씨 = 회사 · (종류별로 볼 때) 어느 통장 · 상태. 왼쪽 색 띠 = 큰 묶음
       const where = db.groupBy === 'kind' ? ` · ${accountOf(b.accountId)?.name || '계좌 미지정'}` : '';
       html += `<a class="bill cat-${catOf(b)} ${s.key === 'missed' ? 'missed' : ''}" href="#/check/${b.id}/${ym}">
-        <div class="who"><b>${esc(billName(b))}</b><span>${esc(b.vendor)}${esc(where)}</span><span>${esc(sub)}</span></div>
+        <div class="who"><b>${esc(billName(b))}</b>${billName(b).includes(b.vendor) ? '' : `<span class="co">${esc(b.vendor)}</span>`}<span>${esc(where.replace(/^ · /, ''))}${where ? ' · ' : ''}${esc(sub)}</span></div>
         <span class="badge s-${s.key}">${s.label}</span></a>`;
     }
   }
@@ -219,7 +221,7 @@ function screenMonth(ym) {
     html += '<h3>곧 나갈 가끔 돈</h3><p class="hint">석 달마다·해마다 나가는 돈이에요. 낼 달이 되면 위 목록에 나와요.</p>';
     for (const { b, next } of later) {
       html += `<a class="bill cat-${catOf(b)} later" href="#/bill/${b.id}">
-        <div class="who"><b>${esc(billName(b))}</b><span>${esc(b.vendor)} · ${esc(cadenceText(b))}</span><span>${esc(METHODS[b.method] || '')}${b.amountMin !== '' && b.amountMin != null ? ` · ${esc(amountText(b))}` : ''}</span></div>
+        <div class="who"><b>${esc(billName(b))}</b><span class="co">${esc(b.vendor)}</span><span>${esc(cadenceText(b))}</span><span>${esc(METHODS[b.method] || '')}${b.amountMin !== '' && b.amountMin != null ? ` · ${esc(amountText(b))}` : ''}</span></div>
         <span class="badge s-later">다음: ${next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${shortMonth(next)}</span></a>`;
     }
   }
@@ -424,7 +426,7 @@ function amountCell(b, ym) {
   const s = statusOf(b, ym);
   const link = inner => `<a href="#/check/${b.id}/${ym}">${inner}</a>`;
   if (s.key === 'wait') return `<td class="wait">${link('아직')}</td>`;
-  if (s.key === 'missed') return `<td class="missed">${link('! 없음')}</td>`;
+  if (s.key === 'missed') return `<td class="missed">${link('! 안 나감')}</td>`;
   const cur = paidAmount(b, ym);
   if (cur == null) return `<td>${link('✓')}</td>`;
   // 2주마다 항목은 달마다 나가는 횟수(2~3번)가 달라 합계가 출렁이므로 횟수가 같을 때만 비교한다
@@ -446,24 +448,34 @@ function amountTableHtml(months) {
     body += `<tr class="grp"><th colspan="${months.length + 1}" scope="rowgroup"${g.key ? ` class="cat-head cat-${g.key}"` : ''}>${g.key ? '<i aria-hidden="true"></i>' : ''}${esc(g.title)}</th></tr>`;
     for (const b of g.items) body += `<tr><th scope="row" class="cat-row cat-${catOf(b)}">${esc(billName(b))}<small>${esc(b.vendor)}</small></th>${months.map(m => amountCell(b, m)).join('')}</tr>`;
   }
-  const totals = months.map(m => bills.reduce((sum, b) => sum + (paidAmount(b, m) || 0), 0));
-  const foot = `<tr class="total"><th scope="row">합계</th>${totals.map(t => `<td>$${Math.round(t).toLocaleString('en-US')}</td>`).join('')}</tr>`;
-  return `<div class="table-wrap"><table class="amounts"><caption class="sr-only">달별 나간 금액</caption>
+  // 아직 아무것도 안 나간 이번 달은 $0 대신 '아직', 빠진 항목이 있는 달은 그 수를 같이(서연 12-02)
+  const totalCell = m => {
+    const t = bills.reduce((sum, b) => sum + (paidAmount(b, m) || 0), 0);
+    const missed = billsIn(m).filter(b => statusOf(b, m).key === 'missed').length;
+    if (!t && m === thisMonth()) return '<td class="wait">아직</td>';
+    return `<td>$${Math.round(t).toLocaleString('en-US')}${missed ? `<small>${missed}개 빠짐</small>` : ''}</td>`;
+  };
+  const foot = `<tr class="total"><th scope="row">합계</th>${months.map(totalCell).join('')}</tr>`;
+  return `<div class="table-wrap"><table class="amounts${months.length > 6 ? ' y12' : ''}"><caption class="sr-only">달별 나간 금액</caption>
     <thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
 }
 
 function screenHistory() {
   const now = thisMonth();
   // 이번 달까지 최근 여섯 달을 나란히 (대표 12-02). 폰에서는 옆으로 밀어 보고, 항목 이름 칸은 고정.
-  const months = [-5, -4, -3, -2, -1, 0].map(n => addMonths(now, n)).filter(m => m >= firstMonth());
+  // 기본 여섯 달, '1년 보기'를 누르면 열두 달(서연 12-02: 줌 아웃 동작 대신 버튼). 고른 것은 기억한다.
+  const span = db.historySpan === 12 ? 12 : 6;
+  const months = Array.from({ length: span }, (_, i) => addMonths(now, i - span + 1)).filter(m => m >= firstMonth());
   const list = [];
   for (let ym = addMonths(now, -1); ym >= firstMonth(); ym = addMonths(ym, -1)) list.push(ym);
 
   let html = '';
   if (activeBills().length && months.length > 1) {
-    html += groupSwitchHtml() + '<h2>달별 금액</h2>' + amountTableHtml(months);
+    const sp = (n, t) => `<button type="button" data-span="${n}" aria-pressed="${span === n}">${t}</button>`;
+    html += groupSwitchHtml() + '<h2>달별 금액</h2>'
+      + `<div class="seg" role="group" aria-label="기간">${sp(6, '6개월 보기')}${sp(12, '1년 보기')}</div>` + amountTableHtml(months);
     html += `<p class="hint">지난달보다 ${Math.round(L.CHANGE_PCT * 100)}% 넘게, $${L.CHANGE_USD} 넘게 달라진 금액은 노란 칸이에요.
-      잘못 나간 건 아닌지 청구서와 맞춰 보세요. ${shortMonth(now)} 합계는 아직 안 나간 항목을 빼고 셌어요.</p>`;
+      잘못 나간 건 아닌지 청구서와 맞춰 보세요. 회색 "—"는 낼 차례가 아닌 달이에요. ${shortMonth(now)} 합계는 아직 안 나간 항목을 빼고 셌어요.</p>`;
   }
   html += '<h2>달마다 자세히</h2>';
   html += list.length ? '<p class="muted">달을 누르면 그 달 기록을 볼 수 있어요.</p>'
@@ -477,6 +489,7 @@ function screenHistory() {
   }
   render('지난 기록', html, 'history');
   bindGroupSwitch(screenHistory);
+  view.querySelectorAll('[data-span]').forEach(btn => btn.onclick = () => { db.historySpan = Number(btn.dataset.span); save(); screenHistory(); });
 }
 
 /* ---------- 설정: 계좌 · 가족 한마디 · 백업 ---------- */
