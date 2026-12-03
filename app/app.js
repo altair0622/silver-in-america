@@ -69,10 +69,11 @@ function statusOf(bill, ym) {
   const p = paymentFor(bill.id, ym);
   if (p) return { key: 'paid', label: '✓ 나감', payment: p };
   const due = dueDate(bill, ym);
-  const deadline = addDays(due, db.graceDays);
+  // 수표는 은행에 들어가기까지 한 달쯤 기다린다
+  const deadline = addDays(due, bill.method === 'check' ? Math.max(db.graceDays, L.CHECK_WAIT_DAYS) : db.graceDays);
   const now = today();
   // 카드·수표는 은행 통장으로 바로 확인되지 않아 직접 눌러야 한다 — 예정일 무렵에 한마디 알려 준다
-  const how = bill.method === 'card' ? ' · 카드 명세서에서 보고 눌러 주세요' : bill.method === 'check' ? ' · 수표를 보내셨나요?' : '';
+  const how = bill.method === 'card' ? ' · 카드 명세서에서 보고 눌러 주세요' : bill.method === 'check' ? ' · 수표가 은행에서 빠져나가면 눌러서 골라 주세요' : '';
   if (now < addDays(due, -7)) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
   if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정${how}` };
   if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요${how}` };

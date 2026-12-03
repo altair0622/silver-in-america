@@ -143,3 +143,10 @@ test('수표: 자동으로 맞추지 않고, 금액이 비슷한 수표 출금�
   assert.deepEqual(L.checkCandidates({ ...dues, amountMin: 500 }, '2026-09', txs).map(t => t.id), []);
   assert.deepEqual(L.checkCandidates({ ...dues, amountMin: '' }, '2026-09', txs).map(t => t.id), ['c1', 'c2']);
 });
+
+test('수표: 우편으로 보내 늦게 빠져나가도 한 달 안이면 후보', () => {
+  const dues = { id: 'g', vendor: 'Some HOA', dueDay: 3, months: [12], amountMin: '', method: 'check' };
+  const txs = [{ id: 'late', date: '2026-12-29', amount: 500, name: 'Check #501 Cashed', mask: '' },
+    { id: 'tooLate', date: '2027-01-10', amount: 500, name: 'Check #502 Cashed', mask: '' }];
+  assert.deepEqual(L.checkCandidates(dues, '2026-12', txs, { graceDays: 3 }).map(t => t.id), ['late']);
+});

@@ -169,11 +169,14 @@
 
   // 수표로 내는 항목: 은행엔 'Check #123' 처럼만 찍혀 이름으로는 못 맞춘다 → 자동으로 표시하지 않고
   // 예정일 앞뒤의 수표 출금 중 금액이 비슷한 것(예상 금액이 없으면 전부)을 '이 수표 맞나요?'로 묻는다.
+  const CHECK_WAIT_DAYS = 30;
   const isCheck = t => /\bch(ec)?k\s*#?\s*\d+|\bcheck\b/i.test(t.name || '');
   function checkCandidates(bill, ym, txs, opts = {}) {
     const lo = Number(bill.amountMin), hi = Number(bill.amountMax || bill.amountMin);
     const near = a => !(lo > 0) || (a >= lo * 0.75 && a <= hi * 1.25);
-    return candidates({ ...bill, category: '' }, ym, txs, opts).filter(t => isCheck(t) && near(t.amount));
+    // 우편으로 보낸 수표는 받는 곳이 은행에 넣기까지 몇 주 걸린다 → 예정일 뒤 한 달까지 본다(대표 12-03)
+    return candidates({ ...bill, category: '' }, ym, txs, { ...opts, graceDays: Math.max(opts.graceDays || 0, CHECK_WAIT_DAYS) })
+      .filter(t => isCheck(t) && near(t.amount));
   }
 
   /* ---------- 지난달과 비교 ---------- */
@@ -188,7 +191,7 @@
     return { diff, pct, flag: Math.abs(pct) >= CHANGE_PCT && Math.abs(diff) >= CHANGE_USD };
   }
 
-  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, candidates, matchMonth, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;
