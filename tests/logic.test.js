@@ -117,3 +117,29 @@ test('candidates: 항목에 분류가 있으면 같은 분류의 거래만', () 
   ];
   assert.deepEqual(L.candidates(bill, '2026-10', txs).map(t => t.id), ['m']);
 });
+
+test('석 달마다·해마다: 낼 달에만 날짜가 있고, 다음 낼 달을 안다', () => {
+  const hoa = { id: 'h', bankMatch: 'acme hoa', dueDay: 9, months: [1, 4, 7, 10], accountId: 'a1' };
+  assert.deepEqual(L.dueDates(hoa, '2026-10'), ['2026-10-09']);
+  assert.deepEqual(L.dueDates(hoa, '2026-11'), []);
+  assert.equal(L.isDueMonth(hoa, '2026-11'), false);
+  assert.equal(L.nextDueMonth(hoa, '2026-11'), '2027-01');
+  assert.equal(L.nextDueMonth({ dueDay: 5 }, '2026-11'), '2026-11');
+  const tx = (id, date, amount) => ({ id, date, amount, name: 'ACME HOA DUES', merchant: '', mask: '' });
+  const txs = [tx('fine', '2026-09-22', 12.99), tx('q3', '2026-07-09', 300), tx('q4', '2026-10-09', 290)];
+  assert.deepEqual(L.matchMonth([hoa], '2026-09', txs), []); // 낼 달이 아닌 9월의 소액은 안 맞춘다
+  assert.deepEqual(L.matchMonth([hoa], '2026-10', txs).map(m => m.tx.id), ['q4']);
+});
+
+test('수표: 자동으로 맞추지 않고, 금액이 비슷한 수표 출금을 후보로', () => {
+  const dues = { id: 'd', vendor: 'Some HOA', dueDay: 20, months: [9], amountMin: 350, method: 'check' };
+  const txs = [
+    { id: 'c1', date: '2026-09-21', amount: 270, name: 'Check #374 Cashed', mask: '' },
+    { id: 'c2', date: '2026-09-25', amount: 350, name: 'Check #426 Cashed', mask: '' },
+    { id: 'x', date: '2026-09-22', amount: 350, name: 'SOME HOA WEB PMT', mask: '' },
+  ];
+  assert.deepEqual(L.matchMonth([dues], '2026-09', txs), []);
+  assert.deepEqual(L.checkCandidates(dues, '2026-09', txs).map(t => t.id), ['c1', 'c2']);   // 270 은 350 의 75% 이상
+  assert.deepEqual(L.checkCandidates({ ...dues, amountMin: 500 }, '2026-09', txs).map(t => t.id), []);
+  assert.deepEqual(L.checkCandidates({ ...dues, amountMin: '' }, '2026-09', txs).map(t => t.id), ['c1', 'c2']);
+});

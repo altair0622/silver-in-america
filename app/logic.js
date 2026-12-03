@@ -22,8 +22,16 @@
     if (bill.every && bill.anchor) return dueDates(bill, ym)[0];
     return `${ym}-${pad(Math.min(bill.dueDay, daysInMonth(ym)))}`;
   }
-  // 그 달에 나갈 날짜들. 보통은 한 번, '2주마다'(every: 14, anchor: 실제로 나간 한 날짜)는 두세 번.
+  // 석 달마다·해마다 항목은 낼 달(months: [1, 4, 7, 10] 처럼 1~12월)에만 나간다. 그 밖의 달은 '낼 차례 아님'.
+  const isDueMonth = (bill, ym) => !(bill.months && bill.months.length) || bill.months.includes(Number(ym.slice(5)));
+  // ym 부터 앞으로 처음 낼 달 (그 달 포함). months 가 없으면 ym 그대로.
+  function nextDueMonth(bill, ym) {
+    for (let i = 0; i < 12; i++) { const m = addMonths(ym, i); if (isDueMonth(bill, m)) return m; }
+    return null;
+  }
+  // 그 달에 나갈 날짜들. 보통은 한 번, '2주마다'(every: 14, anchor: 실제로 나간 한 날짜)는 두세 번, 낼 달이 아니면 없음.
   function dueDates(bill, ym) {
+    if (!isDueMonth(bill, ym)) return [];
     if (!bill.every || !bill.anchor) return [dueDate(bill, ym)];
     const step = bill.every * 864e5, a = Date.parse(bill.anchor);
     const start = Date.parse(`${ym}-01`), end = Date.parse(`${ym}-${pad(daysInMonth(ym))}`);
@@ -145,6 +153,7 @@
   function matchMonth(bills, ym, txs, { graceDays = 3, last4Of = () => '', isPaid = () => false, paidCount = id => (isPaid(id) ? 99 : 0), used = new Set() } = {}) {
     const out = [];
     for (const b of bills) {
+      if (b.method === 'check') continue; // 수표는 사람이 고른다(checkCandidates)
       for (const day of dueDates(b, ym).slice(paidCount(b.id))) {
         const due = Date.parse(day);
         const hit = candidates(b, ym, txs, { graceDays, last4: last4Of(b.accountId), due: day })
@@ -156,6 +165,15 @@
       }
     }
     return out;
+  }
+
+  // 수표로 내는 항목: 은행엔 'Check #123' 처럼만 찍혀 이름으로는 못 맞춘다 → 자동으로 표시하지 않고
+  // 예정일 앞뒤의 수표 출금 중 금액이 비슷한 것(예상 금액이 없으면 전부)을 '이 수표 맞나요?'로 묻는다.
+  const isCheck = t => /\bch(ec)?k\s*#?\s*\d+|\bcheck\b/i.test(t.name || '');
+  function checkCandidates(bill, ym, txs, opts = {}) {
+    const lo = Number(bill.amountMin), hi = Number(bill.amountMax || bill.amountMin);
+    const near = a => !(lo > 0) || (a >= lo * 0.75 && a <= hi * 1.25);
+    return candidates({ ...bill, category: '' }, ym, txs, opts).filter(t => isCheck(t) && near(t.amount));
   }
 
   /* ---------- 지난달과 비교 ---------- */
@@ -170,7 +188,7 @@
     return { diff, pct, flag: Math.abs(pct) >= CHANGE_PCT && Math.abs(diff) >= CHANGE_USD };
   }
 
-  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, candidates, matchMonth, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;

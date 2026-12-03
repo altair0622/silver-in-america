@@ -6,15 +6,16 @@
  */
 
 const STORE_KEY = 'silver-bills-v1';
-const SAMPLE_VERSION = 2; // 2: Plaid 형식 거래에서 만든 4달치 샘플
+const SAMPLE_VERSION = 3; // 2: Plaid 형식 거래에서 만든 4달치 샘플 · 3: 석 달마다(HOA)·해마다 수표(재산세) 예시
 
 const KINDS = ['전기', '수도', '가스', '인터넷', '휴대폰', '보험', '쓰레기', '모기지', '집', '자동차', '대출', '카드값', '구독', '집 관리', '기타'];
-const METHODS = { auto: '자동이체', card: '카드 자동결제', manual: '직접 냄' };
+const METHODS = { auto: '자동이체', card: '카드 자동결제', check: '수표', manual: '직접 냄' };
 
 // '안 나감'일 때 보여주는 이유 후보. 납부 방식에 따라 다르게 보인다.
 const REASONS = {
   auto: ['자동이체가 해제되었을 수 있어요', '통장 잔액이 부족했을 수 있어요', '이번 달 청구서가 아직 안 나왔을 수 있어요', '출금일이 바뀌었을 수 있어요'],
   card: ['카드 유효기간이 지났을 수 있어요', '카드를 새로 받아 번호가 바뀌었을 수 있어요', '이번 달 청구서가 아직 안 나왔을 수 있어요', '카드 한도가 찼을 수 있어요'],
+  check: ['수표를 아직 안 보내셨을 수 있어요', '받는 곳이 수표를 아직 은행에 넣지 않았을 수 있어요 (며칠~몇 주 걸려요)', '우편이 늦거나 잘못 갔을 수 있어요'],
   manual: ['직접 내셔야 하는 항목이에요 — 아직 안 내셨을 수 있어요', '이번 달 청구서가 아직 안 왔을 수 있어요', '우편물이 다른 곳으로 갔을 수 있어요'],
 };
 
@@ -53,7 +54,14 @@ const shortMonth = ym => `${Number(ym.slice(5))}월`;
 
 function paymentFor(billId, ym) { return db.payments.find(p => p.billId === billId && p.month === ym); }
 const paymentsFor = (billId, ym) => db.payments.filter(p => p.billId === billId && p.month === ym);
-const cadenceText = b => (b.every ? `${b.every / 7}주마다` : `매월 ${b.dueDay}일`);
+// 석 달마다·해마다 = 낼 달(months)이 있는 항목. 이번 달 화면에는 낼 달에만 나오고, 그 밖의 달은 '곧 나갈 가끔 돈'에 '다음: ○월'.
+const MONTH_CADENCE = { 1: '해마다', 2: '반년마다', 4: '석 달마다' };
+const monthsText = b => b.months.map(m => `${m}`).join('·');
+const cadenceText = b => b.every ? `${b.every / 7}주마다`
+  : b.months?.length ? `${MONTH_CADENCE[b.months.length] || ''} ${monthsText(b)}월 ${b.dueDay}일`.trim()
+  : `매월 ${b.dueDay}일`;
+const CADENCE_OPTS = { m: '매달', w2: '2주마다', q: '석 달마다', y: '해마다' };
+const occasional = b => Boolean(b.months?.length);
 
 // 상태는 세 가지만: paid(나감) / wait(아직) / missed(안 나감)
 function statusOf(bill, ym) {
@@ -63,9 +71,12 @@ function statusOf(bill, ym) {
   const due = dueDate(bill, ym);
   const deadline = addDays(due, db.graceDays);
   const now = today();
-  if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
-  if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요` };
-  return { key: 'missed', label: '! 안 나감', detail: `${dayLabel(due)} 예정이었어요` };
+  // 카드·수표는 은행 통장으로 바로 확인되지 않아 직접 눌러야 한다 — 예정일 무렵에 한마디 알려 준다
+  const how = bill.method === 'card' ? ' · 카드 명세서에서 보고 눌러 주세요' : bill.method === 'check' ? ' · 수표를 보내셨나요?' : '';
+  if (now < addDays(due, -7)) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
+  if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정${how}` };
+  if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요${how}` };
+  return { key: 'missed', label: '! 안 나감', detail: `${dayLabel(due)} 예정이었어요${how}` };
 }
 
 // 2주마다: 지금까지 돌아온 회차가 다 나갔으면 '나감'(몇 번 중 몇 번), 빠진 회차가 있으면 그 회차 기준으로 아직/안 나감
@@ -102,7 +113,8 @@ const accountOf = id => db.accounts.find(a => a.id === id);
 const accountText = a => a ? `${a.name}${a.last4 ? ` (끝 ${a.last4})` : ''}` : '계좌 미지정';
 const activeBills = () => db.bills.filter(b => b.active !== false);
 // 등록한 달(since) 이전은 기록 대상이 아니다 — '안 나감'으로 세지 않는다
-const billsIn = ym => activeBills().filter(b => !b.since || b.since <= ym);
+// 석 달마다·해마다 항목은 낼 달에만 그 달 목록에 든다
+const billsIn = ym => activeBills().filter(b => (!b.since || b.since <= ym) && L.isDueMonth(b, ym));
 const firstMonth = () => activeBills().reduce((m, b) => (b.since && b.since < m ? b.since : m), thisMonth());
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -200,6 +212,17 @@ function screenMonth(ym) {
         <span class="badge s-${s.key}">${s.label}</span></a>`;
     }
   }
+  // 석 달마다·해마다 항목 중 이번 달 낼 차례가 아닌 것 — 언제 나갈지 미리 보이게(대표 12-02)
+  const later = activeBills().filter(b => occasional(b) && !L.isDueMonth(b, ym) && (!b.since || b.since <= ym))
+    .map(b => ({ b, next: L.nextDueMonth(b, ym) })).sort((x, y) => x.next.localeCompare(y.next));
+  if (isNow && later.length) {
+    html += '<h3>곧 나갈 가끔 돈</h3><p class="hint">석 달마다·해마다 나가는 돈이에요. 낼 달이 되면 위 목록에 나와요.</p>';
+    for (const { b, next } of later) {
+      html += `<a class="bill cat-${catOf(b)} later" href="#/bill/${b.id}">
+        <div class="who"><b>${esc(billName(b))}</b><span>${esc(b.vendor)} · ${esc(cadenceText(b))}</span><span>${esc(METHODS[b.method] || '')}${b.amountMin !== '' && b.amountMin != null ? ` · ${esc(amountText(b))}` : ''}</span></div>
+        <span class="badge s-later">다음: ${next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${shortMonth(next)}</span></a>`;
+    }
+  }
   if (!bills.length) html += `<p class="muted">${isNow ? '아직 등록한 항목이 없어요.' : '이 달에는 기록한 항목이 없어요.'}</p>`;
   html += '<a class="btn ghost" href="#/bill/new">+ 새 항목 등록</a>';
   html += `<div class="scam"><b>잠깐!</b> "전기가 곧 끊긴다, 기프트카드로 지금 내라"는 전화는 <b>사기</b>예요.
@@ -258,7 +281,8 @@ function screenCheck(billId, ym) {
       <label for="n">메모 (선택)</label>
       <input id="n" type="text" placeholder="예: 은행 앱에서 확인">
       <button class="btn" type="submit">✓ 나갔어요</button></form>`;
-    if (bankReady()) html += '<h3>은행 거래 중에 있나요?</h3><div id="cands" class="hint">은행 거래를 불러오는 중…</div>';
+    if (b.method === 'card') html += '<p class="hint">카드로 나가는 돈은 은행 통장엔 "카드값"으로 한꺼번에 찍혀요. 카드 명세서나 카드 앱에서 이 회사 금액을 찾아 위에 적어 주세요.</p>';
+    if (bankReady() && b.method !== 'card') html += `<h3>${b.method === 'check' ? '이 수표 맞나요?' : '은행 거래 중에 있나요?'}</h3><div id="cands" class="hint">은행 거래를 불러오는 중…</div>`;
   }
   html += `<a class="btn ghost" href="#/bill/${b.id}">항목 고치기</a>
     <a class="btn ghost" href="${ym === thisMonth() ? '#/' : `#/month/${ym}`}">← 돌아가기</a>`;
@@ -276,14 +300,17 @@ function screenCheck(billId, ym) {
   const cands = document.getElementById('cands');
   if (cands) monthTransactions(ym).then(txs => {
     const used = new Set(db.payments.map(x => x.txId).filter(Boolean));
-    const list = candidates(b, ym, txs).filter(t => !used.has(t.id))
+    // 수표: 은행엔 'Check #번호'로만 찍혀 이름으로 못 찾는다 → 예정일 앞뒤의 금액 비슷한 수표 출금만 보여 주고 사람이 고른다
+    const isChk = b.method === 'check';
+    const pool = isChk ? L.checkCandidates(b, ym, txs, { graceDays: db.graceDays, last4: accountOf(b.accountId)?.last4 || '' }) : candidates(b, ym, txs);
+    const list = pool.filter(t => !used.has(t.id))
       .sort((x, y) => Number(nameMatches(b, y)) - Number(nameMatches(b, x)) || x.date.localeCompare(y.date));
-    if (!list.length) { cands.textContent = '예정일 앞뒤로 은행에서 나간 돈이 없어요.'; return; }
+    if (!list.length) { cands.textContent = isChk ? '예정일 앞뒤로 은행에서 빠져나간 수표가 없어요. 받는 곳이 아직 은행에 안 넣었을 수 있어요.' : '예정일 앞뒤로 은행에서 나간 돈이 없어요.'; return; }
     cands.className = '';
     cands.innerHTML = list.map(t => `<button class="bill" data-tx="${esc(t.id)}">
       <div class="who"><b>${esc(t.name)}</b><span>${dayLabel(t.date)} · $${t.amount.toFixed(2)}${t.mask ? ` · 끝 ${esc(t.mask)}` : ''}${t.pending ? ' · 처리 중' : ''}</span></div>
-      ${nameMatches(b, t) ? '<span class="badge s-paid">이름 비슷</span>' : ''}</button>`).join('')
-      + '<p class="hint">맞는 거래를 누르면 그 날짜·금액으로 "나감" 처리돼요.</p>';
+      ${isChk ? '<span class="badge s-later">수표</span>' : nameMatches(b, t) ? '<span class="badge s-paid">이름 비슷</span>' : ''}</button>`).join('')
+      + `<p class="hint">${isChk ? '보내신 수표 번호·금액이 맞으면 눌러 주세요. 그 날짜·금액으로 "나감" 처리돼요.' : '맞는 거래를 누르면 그 날짜·금액으로 "나감" 처리돼요.'}</p>`;
     cands.querySelectorAll('[data-tx]').forEach(btn => btn.onclick = () => {
       const t = list.find(x => x.id === btn.dataset.tx);
       db.payments.push({ billId: b.id, month: ym, paidDate: t.date, amount: t.amount, txId: t.id, note: `은행 거래: ${t.name}` });
@@ -309,6 +336,7 @@ function screenBill(id) {
   if (!db.accounts.length) {
     return render('항목 등록', '<p>먼저 계좌를 하나 등록해 주세요.</p><a class="btn" href="#/settings">계좌 등록하러 가기</a>', 'home');
   }
+  const cad = b.every ? 'w2' : b.months?.length === 4 ? 'q' : b.months?.length === 1 ? 'y' : 'm';
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`;
   const html = `<form id="f">
     <label for="v">회사 이름 (영어 그대로)</label>
@@ -319,8 +347,14 @@ function screenBill(id) {
     <input id="lb" value="${esc(b.label || '')}" placeholder="비우면 종류 이름 (예: 엄마 휴대폰)" autocomplete="off">
     <label for="ac">어느 계좌에서 나가나요?</label>
     <select id="ac">${db.accounts.map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
-    <label for="dd">매월 며칠에 나가나요?</label>
-    <select id="dd">${Array.from({ length: 31 }, (_, i) => opt(i + 1, `${i + 1}일`, b.dueDay)).join('')}</select>
+    <label for="cad">얼마마다 나가나요?</label>
+    <select id="cad">${Object.entries(CADENCE_OPTS).map(([k, t]) => opt(k, t, cad)).join('')}</select>
+    <div id="w-mo"><label for="mo">${cad === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?'}</label>
+    <select id="mo">${Array.from({ length: 12 }, (_, i) => opt(i + 1, `${i + 1}월`, b.months?.[0] || 1)).join('')}</select></div>
+    <div id="w-an"><label for="an2">최근에 나간 날 (여기서 2주씩 셉니다)</label>
+    <input id="an2" type="date" value="${esc(b.anchor || today())}"></div>
+    <div id="w-dd"><label for="dd">며칠에 나가나요?</label>
+    <select id="dd">${Array.from({ length: 31 }, (_, i) => opt(i + 1, `${i + 1}일`, b.dueDay)).join('')}</select></div>
     <div class="row">
       <div><label for="lo">보통 금액 ($)</label><input id="lo" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMin)}"></div>
       <div><label for="hi">많을 때 ($)</label><input id="hi" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMax)}"></div>
@@ -336,6 +370,14 @@ function screenBill(id) {
   ${isNew ? '' : '<button class="btn danger" id="del">이 항목 그만 보기</button>'}
   <a class="btn ghost" href="#/">← 돌아가기</a>`;
   render(isNew ? '새 항목 등록' : '항목 고치기', html, 'home');
+  const showCad = () => {
+    const c = document.getElementById('cad').value;
+    document.getElementById('w-mo').hidden = !(c === 'q' || c === 'y');
+    document.getElementById('w-an').hidden = c !== 'w2';
+    document.getElementById('w-dd').hidden = c === 'w2';
+    document.querySelector('label[for="mo"]').textContent = c === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?';
+  };
+  document.getElementById('cad').onchange = showCad; showCad();
 
   document.getElementById('f').onsubmit = e => {
     e.preventDefault();
@@ -343,6 +385,11 @@ function screenBill(id) {
     const lo = val('lo'), hi = val('hi');
     Object.assign(b, { vendor: val('v').trim(), kind: val('k'), accountId: val('ac'), dueDay: Number(val('dd')),
       amountMin: lo === '' ? '' : Number(lo), amountMax: hi === '' ? '' : Number(hi), method: val('m'), bankMatch: val('bm').trim(), label: val('lb').trim() });
+    const c = val('cad'), mo = Number(val('mo'));
+    delete b.every; delete b.anchor; delete b.months;
+    if (c === 'w2') { b.every = 14; b.anchor = val('an2') || today(); b.dueDay = Number(b.anchor.slice(8)); }
+    if (c === 'q') b.months = [0, 3, 6, 9].map(n => ((mo - 1 + n) % 12) + 1).sort((x, y) => x - y);
+    if (c === 'y') b.months = [mo];
     if (isNew) { b.id = uid(); b.active = true; b.since = thisMonth(); db.bills.push(b); }
     save(); go('#/');
   };
@@ -360,6 +407,7 @@ const paidAmount = (b, ym) => { const ps = paymentsFor(b.id, ym).filter(p => p.a
 function amountCell(b, ym) {
   if (b.since && b.since > ym) return '<td class="none">—</td>';
   if (b.active === false && !paymentFor(b.id, ym)) return '<td class="none">—</td>'; // 목록에서 뺀 항목은 기록만
+  if (!L.isDueMonth(b, ym) && !paymentFor(b.id, ym)) return '<td class="none" title="낼 차례 아님">—</td>';
   const s = statusOf(b, ym);
   const link = inner => `<a href="#/check/${b.id}/${ym}">${inner}</a>`;
   if (s.key === 'wait') return `<td class="wait">${link('아직')}</td>`;
@@ -518,7 +566,12 @@ function sampleData() {
     { id: 'b3', vendor: 'Atlanta Gas Light', kind: '가스', accountId: 'a2', dueDay: 18, amountMin: 30, amountMax: 120, method: 'auto', active: true, since },
     { id: 'b4', vendor: 'Xfinity', kind: '인터넷', accountId: 'a3', dueDay: 8, amountMin: 70, amountMax: '', method: 'card', active: true, since },
     { id: 'b5', vendor: 'T-Mobile', kind: '휴대폰', accountId: 'a3', dueDay: 22, amountMin: 60, amountMax: '', method: 'card', active: true, since },
-    { id: 'b6', vendor: 'State Farm', kind: '보험', accountId: 'a2', dueDay: 28, amountMin: 140, amountMax: '', method: 'auto', active: true, since },
+    { id: 'b6', vendor: 'State Farm', kind: '보험', label: '자동차 보험', accountId: 'a2', dueDay: 28, amountMin: 140, amountMax: '', method: 'auto', active: true, since },
+    // 석 달마다(이번 달이 낼 달) · 해마다 수표(10월 — 이번 달이 아니면 '곧 나갈 가끔 돈'에)
+    { id: 'b7', vendor: 'Sugarloaf HOA', kind: '집 관리', label: 'HOA 회비', accountId: 'a1', dueDay: 9, amountMin: 150, amountMax: '', method: 'auto', active: true, since,
+      months: [0, 3, 6, 9].map(n => ((Number(thisMonth().slice(5)) - 1 + n) % 12) + 1).sort((x, y) => x - y) },
+    { id: 'b8', vendor: 'Gwinnett County Tax', kind: '집', label: '재산세', accountId: 'a1', dueDay: 15, amountMin: 1240, amountMax: '', method: 'check', active: true, since,
+      months: [Number(addMonths(thisMonth(), -2).slice(5))] },
   ];
   // '나감' 기록은 손으로 만들지 않고, Plaid 형식 가짜 거래를 실제 매칭 함수(L.matchMonth)에 통과시켜 만든다.
   const masks = { 'sample-acc-1234': '1234', 'sample-acc-5678': '5678', 'sample-acc-9012': '9012' };
@@ -534,6 +587,9 @@ function sampleData() {
         note: `은행 거래: ${tx.name}${tx.pending ? ' (처리 중)' : ''}` });
     }
   }
+  // 수표는 자동으로 맞추지 않는다 — 예시에선 '이 수표 맞나요?'에서 이미 고른 것으로 둔다
+  const chk = txs.find(t => t.id.startsWith('sample-b8-'));
+  if (chk) d.payments.push({ billId: 'b8', month: chk.date.slice(0, 7), paidDate: chk.date, amount: chk.amount, txId: chk.id, note: `은행 거래: ${chk.name}` });
   return d;
 }
 
@@ -549,6 +605,8 @@ function samplePlaidTransactions(bills) {
     b4: { name: 'COMCAST XFINITY 800-266-2278', merchant: 'Xfinity', acc: 'sample-acc-9012', amt: [70.00, 70.00, 70.00, 85.00] },
     b5: { name: 'T-MOBILE PCS SVC', merchant: 'T-Mobile', acc: 'sample-acc-9012', amt: [65.00, 65.00, null, 65.00] },
     b6: { name: 'STATE FARM RO 27 SFPP', merchant: 'State Farm', acc: 'sample-acc-5678', amt: [142.00, 142.00, 142.00, 142.00] },
+    b7: { name: 'SUGARLOAF HOA DUES', merchant: 'Sugarloaf HOA', acc: 'sample-acc-1234', amt: [150, 150, 150, 150] },
+    b8: { name: 'Check #1052 Cashed', merchant: '', acc: 'sample-acc-1234', amt: [1240, 1240, 1240, 1240] },
   };
   const out = [];
   const tx = (id, acc, date, amount, name, merchant, category) => out.push({
@@ -561,7 +619,7 @@ function samplePlaidTransactions(bills) {
     for (const b of bills) {
       const p = plan[b.id];
       const date = addDays(dueDate(b, ym), b.id === 'b3' ? 1 : 0); // 가스는 하루 늦게 찍히는 예
-      if (!p || p.amt[i] == null || date > today()) continue;
+      if (!p || p.amt[i] == null || date > today() || !L.isDueMonth(b, ym)) continue;
       tx(`sample-${b.id}-${ym}`, p.acc, date, p.amt[i], p.name, p.merchant, b.kind === '보험' ? 'LOAN_PAYMENTS' : 'RENT_AND_UTILITIES');
     }
     // 공과금이 아닌 거래도 섞어 둔다 (매칭에서 빠져야 한다)

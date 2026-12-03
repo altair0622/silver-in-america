@@ -135,6 +135,7 @@ p { margin: 8px 0; }
 .s-paid { background: var(--ok-bg); color: var(--ok); }
 .s-wait { background: var(--wait-bg); color: var(--wait); }
 .s-missed { background: var(--bad-bg); color: var(--bad); }
+.s-later { background: var(--tint); color: var(--note); } /* 상태가 아닌 안내(다음 달·수표) — 상태색과 다르게 */
 
 .btn {
   display: block; width: 100%; min-height: 56px; margin: 12px 0;
