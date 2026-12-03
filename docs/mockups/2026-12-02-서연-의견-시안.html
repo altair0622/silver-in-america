@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>서연 의견 시안 — 공과금 확인</title>
+<style>
+  :root {
+    --bg:#fff; --surface:#f5f6f8; --text:#1b1d21; --muted:#5f6670; --line:#e3e6ea; --accent:#2f6fde; --tint:#eaf1fd; --note:#2d4a8a;
+    --ok:#1e6b3a; --ok-bg:#e3f2e7; --wait:#6b5200; --wait-bg:#fbf1d0; --bad:#a1261b; --bad-bg:#fbe3df; --flag-bg:#fff3c4;
+    /* 지금 색 */
+    --o-home:#4338ca; --o-utility:#0e7490; --o-loan:#8a5a2b; --o-insurance:#9d174d; --o-telecom:#475569;
+    /* 바꿀 색: 빨강·초록·노랑 계열을 뺌 (파랑·보라·갈색·회색) */
+    --n-home:#3730a3; --n-utility:#1d4ed8; --n-loan:#8a5a2b; --n-insurance:#7e22ce; --n-telecom:#64748b;
+    font-size:18px; color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+    --bg:#121316; --surface:#1c1e22; --text:#eceef2; --muted:#a3a9b3; --line:#2e3137; --tint:#1d2a44; --note:#a9c1f5;
+    --ok:#8fd6a4; --ok-bg:#183323; --wait:#f0d27a; --wait-bg:#3a3014; --bad:#f2a097; --bad-bg:#3d1c18; --flag-bg:#3a3014;
+    --o-home:#a5b4fc; --o-utility:#67e8f9; --o-loan:#d6a77a; --o-insurance:#f9a8d4; --o-telecom:#cbd5e1;
+    --n-home:#a5b4fc; --n-utility:#93c5fd; --n-loan:#d6a77a; --n-insurance:#d8b4fe; --n-telecom:#cbd5e1; color-scheme: dark; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: system-ui, "Malgun Gothic", sans-serif; line-height:1.5; }
+  main { max-width: 1040px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.6rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.25rem; margin: 40px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .lead { color: var(--muted); margin: 0 0 8px; }
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 720px) { .pair { grid-template-columns: 1fr; } }
+  .col > h3 { font-size: .95rem; margin: 8px 0; color: var(--muted); }
+  .col.new > h3 { color: var(--accent); }
+  .bill { display:flex; align-items:center; gap:12px; background:var(--surface); border:1px solid var(--line); border-left:8px solid var(--cat);
+    border-radius:12px; padding:12px 16px; margin:8px 0; min-height:64px; }
+  .who { flex:1; min-width:0; } .who b { display:block; font-size:1.1rem; } .who span { display:block; color:var(--muted); font-size:.9rem; }
+  .who .co { color: var(--text); font-size: 1rem; font-weight: 600; }
+  .badge { flex:none; padding:4px 10px; border-radius:10px; font-weight:700; white-space:nowrap; }
+  .s-paid { background:var(--ok-bg); color:var(--ok); } .s-wait { background:var(--wait-bg); color:var(--wait); } .s-missed { background:var(--bad-bg); color:var(--bad); }
+  .s-later { background:var(--tint); color:var(--note); }
+  .head { display:flex; align-items:center; gap:8px; font-weight:700; margin: 12px 0 0; }
+  .head i { width:14px; height:14px; border-radius:4px; background:var(--cat); }
+  .old .head { color: var(--cat); }
+  .old .home{--cat:var(--o-home)} .old .utility{--cat:var(--o-utility)} .old .loan{--cat:var(--o-loan)} .old .insurance{--cat:var(--o-insurance)} .old .telecom{--cat:var(--o-telecom)}
+  .new .home{--cat:var(--n-home)} .new .utility{--cat:var(--n-utility)} .new .loan{--cat:var(--n-loan)} .new .insurance{--cat:var(--n-insurance)} .new .telecom{--cat:var(--n-telecom)}
+  .why { background: var(--surface); border-radius: 12px; padding: 12px 16px; margin: 8px 0; font-size: .95rem; }
+  .why b { color: var(--accent); }
+  .wrap { overflow-x:auto; border:1px solid var(--line); border-radius:12px; }
+  table { border-collapse: collapse; min-width: 760px; width: 100%; font-size: .9rem; }
+  th, td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  tbody th { text-align: left; position: sticky; left: 0; background: var(--bg); border-left: 5px solid var(--cat); }
+  thead th:first-child { position: sticky; left: 0; background: var(--bg); text-align: left; }
+  th small { display:block; font-weight: 600; color: var(--text); font-size: .8rem; }
+  td.none { color: var(--muted); } td.wait { color: var(--wait); font-weight: 700; } td.missed { background: var(--bad-bg); color: var(--bad); font-weight: 700; }
+  .seg { display:flex; gap:0; margin: 8px 0; } .seg span { flex:1; text-align:center; padding:10px; border:1px solid var(--line); }
+  .seg span.on { background: var(--accent); color:#fff; border-color: var(--accent); }
+  .seg span:first-child { border-radius: 10px 0 0 10px; } .seg span:last-child { border-radius: 0 10px 10px 0; }
+  .note { font-size: .85rem; color: var(--muted); }
+  .ask { border: 2px solid var(--accent); border-radius: 12px; padding: 12px 16px; margin: 24px 0; }
+  footer { color: var(--muted); font-size: .85rem; margin: 40px 0 16px; }
+</style>
+</head>
+<body>
+<main>
+<h1>서연 의견 시안 — 묶음 색 · 큰 글씨 · 1년 보기</h1>
+<p class="lead">2026-12-02 · 도윤. 왼쪽 = 지금, 오른쪽 = 바꿀 모습. 자료는 모두 지어낸 예시입니다.
+서연(AI 사용자 패널) 의견을 그대로 옮긴 시안이고, <b>대표 확인 뒤에 앱에 반영</b>합니다.</p>
+<div class="why">이미 들어간 것(오늘 밤, 새 주기에 꼭 필요해서): 석 달마다·해마다 항목은 <b>낼 달에만</b> 이번 달 목록에 나오고, 그 밖의 달은 맨 아래 <b>"곧 나갈 가끔 돈"</b>(다음: ○월). 표에서 낼 차례 아닌 달은 <b>회색 "—"</b>.</div>
+
+<h2>① 묶음 색에서 빨강·초록·노랑 계열 빼기</h2>
+<p class="lead">보험의 자주색이 "! 안 나감" 빨강처럼, 공과금 청록이 "✓ 나감" 초록처럼 보인다는 의견. 바꾼 쪽은 파랑·보라·갈색·회색만 쓰고, 묶음 제목 글씨는 검정(색은 왼쪽 띠·네모에만).</p>
+<div class="pair">
+  <div class="col old"><h3>지금</h3>
+    <div class="head insurance"><i></i>보험</div>
+    <div class="bill insurance"><div class="who"><b>보험</b><span>State Farm · 연금 통장</span><span>12월 28일 예정</span></div><span class="badge s-wait">○ 아직</span></div>
+    <div class="head utility"><i></i>공과금</div>
+    <div class="bill utility"><div class="who"><b>전기</b><span>Georgia Power · 생활비 통장</span><span>12월 5일 나감</span></div><span class="badge s-paid">✓ 나감</span></div>
+    <div class="bill utility"><div class="who"><b>수도</b><span>Gwinnett County Water · 생활비 통장</span><span>11월 12일 예정이었어요</span></div><span class="badge s-missed">! 안 나감</span></div>
+  </div>
+  <div class="col new"><h3>바꿀 모습</h3>
+    <div class="head insurance"><i></i>보험</div>
+    <div class="bill insurance"><div class="who"><b>자동차 보험</b><span class="co">State Farm</span><span>연금 통장 · 12월 28일 예정</span></div><span class="badge s-wait">○ 아직</span></div>
+    <div class="head utility"><i></i>공과금</div>
+    <div class="bill utility"><div class="who"><b>전기</b><span class="co">Georgia Power</span><span>생활비 통장 · 12월 5일 나감</span></div><span class="badge s-paid">✓ 나감</span></div>
+    <div class="bill utility"><div class="who"><b>수도</b><span class="co">Gwinnett County Water</span><span>생활비 통장 · 11월 12일 예정이었어요</span></div><span class="badge s-missed">! 안 나감</span></div>
+  </div>
+</div>
+<p class="note">바꿀 색: 집 남보라 · 공과금 파랑 · 대출·카드 갈색(그대로) · 보험 보라 · 통신·구독 회색. 빨강은 "안 나감"에만 남습니다.</p>
+
+<h2>② 큰 글씨가 묶음 이름과 같으면 더 구체적으로</h2>
+<p class="lead">"보험" 묶음 안에 큰 글씨 "보험"은 '무슨 돈'이 안 됨. 바꾸는 법: 항목의 <b>화면에 보일 이름</b>을 "자동차 보험"·"집 보험"처럼 채움(대표 자료는 아침에 같이 정함). 비어 있으면 앱이 <b>"보험 — State Farm"</b>처럼 회사 이름을 붙여 보여 줌.</p>
+
+<h2>③ 회사 이름 한 단계 크고 진하게</h2>
+<p class="lead">고지서·명세서에는 회사 이름이 찍혀서, 어르신은 "Georgia Power 어디 있냐"로 찾는다는 의견. 위 ①의 오른쪽처럼 회사 이름을 둘째 줄에 따로, 보통 글씨 크기·진하게. 통장 이름과 날짜는 셋째 줄로.</p>
+
+<h2>④ "1년 보기" 버튼 — 자녀용 12칸 표</h2>
+<p class="lead">손가락으로 벌리는 줌 아웃 대신 버튼. 지난 기록 화면 위에서 "6개월 / 1년"을 고르면 표가 12칸으로 늘어남. 항목 이름 칸은 고정, 옆으로 밀어 봄.</p>
+<div class="seg" aria-hidden="true"><span>6개월</span><span class="on">1년</span></div>
+<div class="wrap new"><table>
+  <thead><tr><th>항목</th><th>1월</th><th>2월</th><th>3월</th><th>4월</th><th>5월</th><th>6월</th><th>7월</th><th>8월</th><th>9월</th><th>10월</th><th>11월</th><th>12월</th></tr></thead>
+  <tbody>
+    <tr><th class="home">HOA 회비<small>Sugarloaf HOA</small></th><td>$150</td><td class="none">—</td><td class="none">—</td><td>$150</td><td class="none">—</td><td class="none">—</td><td>$150</td><td class="none">—</td><td class="none">—</td><td>$150</td><td class="none">—</td><td class="none">—</td></tr>
+    <tr><th class="home">재산세<small>Gwinnett County Tax</small></th><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td class="none">—</td><td>$1,240</td><td class="none">—</td><td class="none">—</td></tr>
+    <tr><th class="utility">전기<small>Georgia Power</small></th><td>$162</td><td>$155</td><td>$121</td><td>$98</td><td>$110</td><td>$171</td><td>$205</td><td>$198</td><td>$168</td><td>$143</td><td>$128</td><td class="wait">아직</td></tr>
+    <tr><th class="telecom">휴대폰<small>T-Mobile</small></th><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td>$65</td><td class="missed">! 안 나감</td><td class="wait">아직</td></tr>
+  </tbody>
+  <tfoot><tr><th style="text-align:left">합계</th><td>$377</td><td>$220</td><td>$186</td><td>$313</td><td>$175</td><td>$236</td><td>$420</td><td>$263</td><td>$233</td><td>$1,598</td><td>$128<br><small>1개 빠짐</small></td><td class="wait">아직</td></tr></tfoot>
+</table></div>
+<p class="note">회색 "—" = 낼 차례 아님, 빨강 "! 안 나감" = 냈어야 하는데 없음. 큰돈이 몰리는 달(10월)이 합계에서 보임. 어르신용은 이번 달 화면 맨 아래 "곧 나갈 가끔 돈"(이미 들어감).</p>
+
+<h2>⑤ 2주마다 — 상태 먼저, 회차는 그 달 실제로</h2>
+<div class="pair">
+  <div class="col old"><h3>지금</h3>
+    <div class="bill home"><div class="who"><b>집 관리</b><span>Green Lawn · 생활비 통장</span><span>12월 2일 나감 (3번 중 1번 · 다음 12월 16일)</span></div><span class="badge s-paid">✓ 나감</span></div>
+  </div>
+  <div class="col new"><h3>바꿀 모습</h3>
+    <div class="bill home"><div class="who"><b>잔디 관리</b><span class="co">Green Lawn</span><span>12월 2일 나감 · 12월 16일 예정 · 12월 30일 예정</span></div><span class="badge s-wait">○ 아직 (1/3)</span></div>
+  </div>
+</div>
+<p class="note">그 달 회차가 다 나가야 "✓ 나감". 위쪽 숫자(나감·아직)도 이 기준으로 셈. 12월처럼 세 번 나가는 달은 "(1/3)".</p>
+
+<h2>⑥ 말 통일</h2>
+<div class="pair">
+  <div class="col old"><h3>지금</h3><p>표: <b style="color:var(--bad)">! 없음</b> · 이번 달 합계: <b>$0</b></p></div>
+  <div class="col new"><h3>바꿀 모습</h3><p>표: <b style="color:var(--bad)">! 안 나감</b>(첫 화면과 같은 말) · 이번 달 합계: <b style="color:var(--wait)">아직</b> · 빠진 달은 합계 아래 "1개 빠짐"</p></div>
+</div>
+
+<div class="ask"><b>대표께 여쭐 것:</b> ①~⑥을 모두 이대로 반영할까요? 다르게 하고 싶은 번호만 말씀해 주세요.
+<br>추천: 전부 반영. 이유 — 여섯 가지 모두 되돌리기 쉬운 화면 변경이고, 서연 의견 중 "공통으로 걸린 것 3개"(빨강 섞임·낼 차례 아님 구분·회사 이름 크기)를 다 풉니다.</div>
+
+<footer>서연 원문: _team/user-panel/reviews/silver-in-america/2026-12-02-묶음색-1년보기.md · AI 페르소나 의견이라 실제 어르신 확인이 필요합니다.</footer>
+</main>
+</body>
+</html>
