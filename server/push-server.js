@@ -5,6 +5,7 @@
  * 실행: node server/push-server.js  (또는 폰알림-켜기.bat)
  */
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const P = require('./webpush.js');
@@ -30,26 +31,27 @@ function writeStore(s) {
   fs.renameSync(STORE + '.tmp', STORE);
 }
 
-// 구독한 폰 모두에게. 알림을 끈 폰(404·410)은 목록에서 뺀다. 돌려주는 것: 푸시 회사가 받은 수
+// 구독한 폰 모두에게. 알림을 끈 폰(404·410)은 목록에서 뺀다. sent = 푸시 회사가 받은 수(폰에 떴다는 뜻이 아님)
 async function sendAll(message, only) {
   const s = readStore();
-  let ok = 0;
+  let ok = 0, last = 0;
   const gone = new Set();
   for (const sub of s.subs) {
     if (only && sub.endpoint !== only) continue;
-    const status = await P.sendPush(sub, message, s.vapid);
-    console.log(new Date().toISOString(), '알림 보냄', status);
+    const status = last = await P.sendPush(sub, message, s.vapid);
+    console.log(new Date().toISOString(), '푸시 회사 응답', status);
     if (status >= 200 && status < 300) ok++;
     if (status === 404 || status === 410) gone.add(sub.endpoint);
   }
   if (gone.size) { const n = readStore(); n.subs = n.subs.filter(x => !gone.has(x.endpoint)); writeStore(n); }
-  return ok;
+  return { sent: ok, status: last };
 }
 
 function createServer() {
   const s = readStore();
   if (!s.vapid) { s.vapid = P.newVapid(); writeStore(s); }
   let lastTest = 0;
+  const tests = new Map(); // 시험 알림 번호 → sent / arrived / shown / blocked (최근 20개만)
   return http.createServer(async (req, res) => {
     const send = (code, body, type = 'application/json; charset=utf-8') => {
       res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
@@ -62,7 +64,7 @@ function createServer() {
       const where = req.url.split('?')[0];
       if (req.method === 'GET' && where === '/key') return send(200, { key: readStore().vapid.publicKey });
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);
-      if (req.method !== 'POST' || !['/subscribe', '/test'].includes(where)) return send(404, { error: 'not found' });
+      if (req.method !== 'POST' || !['/subscribe', '/test', '/state', '/ack'].includes(where)) return send(404, { error: 'not found' });
 
       // 다른 사이트가 몰래 부르지 못하게: 같은 주소에서 온 JSON 만
       let origin = '';
@@ -71,7 +73,14 @@ function createServer() {
       let text = '';
       for await (const c of req) { text += c; if (text.length > 4000) return send(413, { error: 'too large' }); }
       const sub = JSON.parse(text);
-      if (!P.validSubscription(sub)) return send(400, { error: '알림 정보가 이상해요' });
+      if (where === '/state') return send(200, { state: tests.get(sub?.id) || '' });
+      if (where === '/ack') { // 폰의 서비스 워커가 알려 준다
+        if (!tests.has(sub?.id) || !['arrived', 'shown', 'blocked'].includes(sub.state)) return send(404, { error: 'not found' });
+        tests.set(sub.id, sub.state);
+        console.log(new Date().toISOString(), '폰에서', sub.state);
+        return send(200, { ok: true });
+      }
+      if (!P.validSubscription(sub)) return send(400, { error: '폰의 알림이 꺼져 있어요. "알림 켜기"를 다시 눌러 주세요' });
       const now = readStore();
       const known = now.subs.some(x => x.endpoint === sub.endpoint);
 
@@ -80,12 +89,17 @@ function createServer() {
         now.subs = now.subs.filter(x => x.endpoint !== sub.endpoint);
         now.subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
         writeStore(now);
+        const ua = String(req.headers['user-agent'] || '');
+        console.log(new Date().toISOString(), '구독', /SamsungBrowser/.test(ua) ? '삼성 인터넷' : /Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : 'Chrome', known ? '(그대로)' : '(새로)');
         return send(200, { ok: true });
       }
       if (!known) return send(404, { error: '먼저 알림을 켜 주세요' });
       if (Date.now() - lastTest < 5000) return send(429, { error: '조금 있다 다시 눌러 주세요' });
       lastTest = Date.now();
-      return send(200, { sent: await sendAll({ ...messageFor(1), title: '시험 알림' }, sub.endpoint) });
+      const id = crypto.randomUUID();
+      tests.set(id, 'sent');
+      if (tests.size > 20) tests.delete(tests.keys().next().value);
+      return send(200, { id, ...await sendAll({ ...messageFor(1), title: '시험 알림', id }, sub.endpoint) });
     } catch (e) {
       console.error(e.message);
       return send(500, { error: '안 됐어요' });

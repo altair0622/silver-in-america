@@ -53,6 +53,12 @@ test('알림 화면 말고는 아무것도 내주지 않는다', async () => {
     assert.equal((await call(port, 'POST', '/test', { headers: { ...json, origin: 'http://127.0.0.1' }, body })).status, 404);
     const bad = JSON.stringify({ ...sub, endpoint: 'https://evil.com/x' });
     assert.equal((await call(port, 'POST', '/subscribe', { headers: { ...json, origin: 'http://127.0.0.1' }, body: bad })).status, 400);
+    const same = { headers: { ...json, origin: 'http://127.0.0.1' } };
+    const empty = await call(port, 'POST', '/test', { ...same, body: 'null' }); // 폰이 구독을 버린 경우(12-10 실제로 겪음)
+    assert.equal(empty.status, 400); assert.match(empty.text, /알림 켜기/);
+    assert.equal((await call(port, 'POST', '/ack', { ...same, body: '{"id":"없음","state":"shown"}' })).status, 404);
+    assert.equal((await call(port, 'POST', '/ack', { ...same, body: 'null' })).status, 404);
+    assert.equal(JSON.parse((await call(port, 'POST', '/state', { ...same, body: 'null' })).text).state, '');
     assert.equal((await call(port, 'POST', '/subscribe', { headers: { ...json, origin: 'http://127.0.0.1' }, body })).status, 200);
   } finally { s.close(); }
 });
