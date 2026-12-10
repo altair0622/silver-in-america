@@ -19,7 +19,7 @@ async function draw() {
   const sub = await reg.pushManager.getSubscription();
   if (Notification.permission === 'denied') { say('알림이 막혀 있어요. 폰 설정 → 앱 → 공과금 알림 → 알림을 켜 주세요.', 'bad'); return; }
   if (sub) await post('subscribe', sub); // PC 쪽 목록에서 빠졌어도 다시 넣는다
-  $('on').hidden = Boolean(sub) || !installed;
+  $('on').hidden = Boolean(sub);
   $('test').hidden = !sub;
   if (sub) say('✓ 알림이 켜져 있어요', 'ok');
 }
