@@ -38,7 +38,7 @@ async function sendAll(message, only) {
   const gone = new Set();
   for (const sub of s.subs) {
     if (only && sub.endpoint !== only) continue;
-    const status = last = await P.sendPush(sub, message, s.vapid);
+    const status = last = await P.sendPush(sub, message, s.vapid).catch(() => 0); // 한 대가 안 돼도 나머지는 보낸다
     console.log(new Date().toISOString(), '푸시 회사 응답', status);
     if (status >= 200 && status < 300) ok++;
     if (status === 404 || status === 410) gone.add(sub.endpoint);

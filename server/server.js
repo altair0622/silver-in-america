@@ -33,7 +33,8 @@ const STORE = path.join(DATA_DIR, `store-${PLAID_ENV}.json`);
 function readStore() {
   try { return JSON.parse(fs.readFileSync(STORE, 'utf8')); } catch { return { items: [], accounts: {}, tx: {} }; }
 }
-function writeStore(s) { fs.writeFileSync(STORE, JSON.stringify(s, null, 1)); }
+// 쓰다가 꺼져도 깨지지 않게 옆에 쓰고 바꿔치기
+function writeStore(s) { fs.writeFileSync(STORE + '.tmp', JSON.stringify(s, null, 1)); fs.renameSync(STORE + '.tmp', STORE); }
 
 function encrypt(text) {
   const iv = crypto.randomBytes(12);
@@ -52,7 +53,7 @@ function decrypt(blob) {
 
 async function plaid(endpoint, body) {
   const res = await fetch(PLAID_HOST + endpoint, {
-    method: 'POST',
+    method: 'POST', signal: AbortSignal.timeout(60000),
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: CLIENT_ID, secret: SECRET, ...body }),
   });
@@ -113,6 +114,17 @@ async function syncAll() {
   s.syncedAt = new Date().toISOString();
   writeStore(s);
   return { added, syncedAt: s.syncedAt, relink: relinkList(s) };
+}
+
+// 은행마다 마지막으로 새 자료를 준 때(없으면 null) — 오류 없이 멈춘 것을 알아채려고. /item/get 은 요금 없음
+async function lastUpdates() {
+  const out = [];
+  for (const item of readStore().items) {
+    if (item.needsRelink) continue; // 이미 '다시 로그인'으로 알린 곳
+    const r = await plaid('/item/get', { access_token: decrypt(item.token) });
+    out.push(r.status?.transactions?.last_successful_update || null);
+  }
+  return out;
 }
 
 const RELINK_CODES = new Set(['ITEM_LOGIN_REQUIRED', 'PENDING_EXPIRATION', 'PENDING_DISCONNECT']);
@@ -215,7 +227,10 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
+// server/daily.js(하루 한 번 확인)가 같은 함수를 쓴다
+module.exports = { syncAll, lastUpdates, readStore, env: PLAID_ENV };
+
 // 이 PC 안에서만 열리게 127.0.0.1 에만 묶는다
-server.listen(PORT, '127.0.0.1', () => {
+if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
   console.log(`공과금 확인 서버: http://localhost:${PORT}  (Plaid ${PLAID_ENV}${configured ? '' : ' — 키 없음, server/.env 확인'})`);
 });
