@@ -37,6 +37,16 @@ function load() {
 function save() {
   try { localStorage.setItem(STORE_KEY, JSON.stringify(db)); }
   catch (e) { alert('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.'); }
+  copyToPc();
+}
+
+// 이 PC 의 은행 서버가 있을 때만: 목록을 PC 에도 둬서 폰 결과 페이지(이번 달 나감/아직)를 만든다.
+// 서버가 금액·메모는 버리고 공과금 이름·예정일·나감 기록만 쓴다. 샘플 자료는 보내지 않는다.
+let copyTimer = null;
+function copyToPc() {
+  if (!bank || !bank.configured || db.sample) return;
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => api('/api/bills-copy', db).catch(e => console.warn('PC 복사 실패', e.message)), 800);
 }
 
 let db; // 날짜 함수가 정의된 뒤 아래 '길 찾기'에서 불러온다
@@ -795,7 +805,7 @@ function route() {
 db = load();
 if (db.sample) save();
 window.addEventListener('hashchange', route);
-loadBank().then(route);
+loadBank().then(() => { route(); copyToPc(); });
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js').catch(() => {});

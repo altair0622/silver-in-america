@@ -1,0 +1,61 @@
+'use strict';
+// 폰 결과 한 장 — 지어낸 목록·거래로만 시험한다
+const test = require('node:test');
+const assert = require('node:assert');
+const { build, slimCopy } = require('../server/phone-status.js');
+const { render } = require('../server/bills-page.js');
+
+const tx = (id, date, name, amount, more = {}) => ({ id, accountId: 'acc1', date, name, merchant: '', amount, pending: false, mask: '1111', category: '', ...more });
+const copy = {
+  graceDays: 3,
+  accounts: [{ id: 'a1', last4: '1111' }],
+  bills: [
+    { id: 'pw', vendor: 'Georgia Power', kind: '전기', method: 'auto', dueDay: 5, accountId: 'a1', amountMin: 120 },
+    { id: 'wt', vendor: 'City Water', kind: '수도', method: 'auto', dueDay: 2, accountId: 'a1' },
+    { id: 'ph', vendor: 'T-Mobile', kind: '휴대폰', method: 'card', dueDay: 20 },
+    { id: 'hoa', vendor: 'Oak HOA', kind: '집 관리', method: 'check', dueDay: 1, months: [12], accountId: 'a1', amountMin: 1000 },
+    { id: 'tax', vendor: 'County Tax', kind: '집', method: 'check', dueDay: 15, months: [10] },
+    { id: 'gas', vendor: 'Gas South', kind: '가스', method: 'auto', dueDay: 8, accountId: 'a1' },
+  ],
+  payments: [{ billId: 'gas', month: '2026-12', paidDate: '2026-12-08', txId: 'g1' }],
+};
+const txs = [
+  tx('p1', '2026-12-05', 'GEORGIA POWER BILL', 131.2),
+  tx('c1', '2026-12-09', 'Check #1201', 1050),
+];
+
+test('나감·아직·안 나감·수표 확인·가끔 돈을 가른다', () => {
+  const r = build(copy, txs, '2026-12-16');
+  const by = Object.fromEntries(r.items.map(i => [i.vendor, i.key]));
+  assert.equal(by['Georgia Power'], 'paid');   // 은행 거래로 맞춤
+  assert.equal(by['Gas South'], 'paid');       // 앱에서 누른 기록
+  assert.equal(by['City Water'], 'missed');    // 12-02 + 3일 지남, 거래 없음
+  assert.equal(by['T-Mobile'], 'wait');
+  assert.match(r.items.find(i => i.vendor === 'T-Mobile').detail, /카드/);
+  assert.equal(by['Oak HOA'], 'pick');         // 수표 출금이 보임 → 사람이 고름
+  assert.deepEqual(r.later.map(x => [x.vendor, x.next]), [['County Tax', '내년 10월']]);
+  assert.equal(r.items[0].key, 'missed');      // 안 나감이 맨 위
+  assert.deepEqual(r.counts, { paid: 2, pick: 1, wait: 1, missed: 1 });
+});
+
+test('결과에는 금액·계좌·거래 이름이 없다', () => {
+  const r = build(copy, txs, '2026-12-16');
+  const json = JSON.stringify(r);
+  for (const bad of ['131', '1050', '1000', '1111', 'Check #', 'GEORGIA POWER BILL', '$', 'acc1', 'p1']) assert.ok(!json.includes(bad), bad);
+  // 화면 글자(색 코드 같은 CSS 는 빼고)
+  const text = render({ ...r, at: '2026-12-16T14:00:00Z', bankOk: true }).replace(/<style>[\s\S]*<\/style>/, '');
+  for (const bad of ['131', '1050', '1111', 'Check #', 'GEORGIA POWER BILL', '$']) assert.ok(!text.includes(bad), bad);
+});
+
+test('앱 목록은 필요한 것만 남기고, 샘플은 받지 않는다', () => {
+  const s = slimCopy({ ...copy, familyNote: '비밀 메모', bills: [{ ...copy.bills[0], memo: '메모' }], payments: [{ billId: 'pw', month: '2026-12', paidDate: '2026-12-05', amount: 131, note: 'GEORGIA', txId: 'p1' }] });
+  assert.ok(!JSON.stringify(s).includes('메모'));
+  assert.equal(s.payments[0].amount, undefined);
+  assert.throws(() => slimCopy({ ...copy, sample: true }));
+});
+
+test('결과가 없을 때와 은행 확인 실패를 알려 준다', () => {
+  assert.match(render(null), /아직 결과가 없어요/);
+  assert.match(render({ ...build(copy, txs, '2026-12-16'), bankOk: false, at: '2026-12-16T14:00:00Z' }), /확인하지 못했어요/);
+  assert.ok(!render({ ...build({ ...copy, bills: [{ id: 'x', vendor: '<script>', kind: '기타', dueDay: 1 }] }, [], '2026-12-16'), bankOk: true }).includes('<script>'));
+});

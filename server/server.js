@@ -10,7 +10,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { fromPlaid } = require('../app/logic.js');
+const { fromPlaid, addDays } = require('../app/logic.js');
+const PS = require('./phone-status.js');
 
 const ROOT = path.join(__dirname, '..', 'app');
 const DATA_DIR = path.join(__dirname, '.data');
@@ -138,6 +139,25 @@ function listTransactions(from, to) {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/* ---------- 폰에서 보는 결과 한 장 (server/phone-status.js) ---------- */
+
+const COPY = path.join(DATA_DIR, 'bills-copy.json');
+const PHONE = path.join(DATA_DIR, 'phone-status.json');
+const putFile = (f, v) => { fs.writeFileSync(f + '.tmp', v); fs.renameSync(f + '.tmp', f); };
+const localDay = () => new Date().toLocaleDateString('sv');
+// 앱 목록이 아직 없으면(Chrome 앱을 한 번도 안 열었으면) 만들지 않는다. bankOk: 오늘 은행 확인이 됐는지(아니면 폰에 '어제 자료' 표시)
+function refreshPhoneStatus(bankOk) {
+  if (!fs.existsSync(COPY)) return null;
+  if (bankOk === undefined) { try { bankOk = JSON.parse(fs.readFileSync(PHONE, 'utf8')).bankOk !== false; } catch { bankOk = true; } }
+  const copy = JSON.parse(fs.readFileSync(COPY, 'utf8'));
+  const today = localDay();
+  const txs = listTransactions(addDays(`${today.slice(0, 7)}-01`, -40), addDays(today, 45));
+  const s = readStore();
+  const out = { ...PS.build(copy, txs, today), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
+  putFile(PHONE, JSON.stringify(out));
+  return out;
+}
+
 /* ---------- HTTP ---------- */
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -149,7 +169,7 @@ function send(res, status, body) {
 }
 async function readBody(req) {
   let raw = '';
-  for await (const chunk of req) { raw += chunk; if (raw.length > 1e5) throw new Error('too large'); }
+  for await (const chunk of req) { raw += chunk; if (raw.length > 2e6) throw new Error('too large'); }
   return raw ? JSON.parse(raw) : {};
 }
 
@@ -180,6 +200,12 @@ const routes = {
   },
   'POST /api/exchange': async body => saveItem(String(body.public_token || '')),
   'POST /api/sync': () => syncAll(),
+  // Chrome 앱이 목록을 바꿀 때마다 보낸다 → 폰 결과를 새로 만든다(금액·메모는 여기서 버린다)
+  'POST /api/bills-copy': body => {
+    putFile(COPY, JSON.stringify(PS.slimCopy(body)));
+    const r = refreshPhoneStatus();
+    return { ok: true, items: r ? r.items.length : 0 };
+  },
   'GET /api/transactions': (_, url) => {
     const from = url.searchParams.get('from'), to = url.searchParams.get('to');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to || '')) throw new Error('from/to 가 필요해요');
@@ -228,7 +254,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // server/daily.js(하루 한 번 확인)가 같은 함수를 쓴다
-module.exports = { syncAll, lastUpdates, readStore, env: PLAID_ENV };
+module.exports = { syncAll, lastUpdates, readStore, refreshPhoneStatus, env: PLAID_ENV };
 
 // 이 PC 안에서만 열리게 127.0.0.1 에만 묶는다
 if (require.main === module) server.listen(PORT, '127.0.0.1', () => {

@@ -1,6 +1,6 @@
 'use strict';
 /*
- * 하루 한 번: 은행 거래 받기 → 평소와 다른 출금 찾기 → 있을 때만 폰 알림.
+ * 하루 한 번: 은행 거래 받기 → 평소와 다른 출금 찾기 → 있을 때만 폰 알림 → 폰 결과 한 장(phone-status.json) 새로 만들기.
  * 예약 작업(tools/install-daily.ps1)이 부른다. 손으로: node server/daily.js   시험: tests/daily.test.js
  * 돈이 드는 호출(/transactions/refresh 등)은 쓰지 않는다. 기록(daily-check.log, daily-status.json)에는 금액·가게·계좌를 적지 않는다.
  * 끝낼 때 값: 0 잘됨 · 1 은행 확인 실패 · 2 알림 보내기 실패 · 3 알림 받을 폰이 없음 · 4 프로그램 오류
@@ -102,6 +102,8 @@ async function main() {
       save: s => put('alerts.json', JSON.stringify(s)), log,
     });
     status = r.status;
+    // 폰 결과 페이지(이번 달 나감/아직)도 오늘 자료로 새로 만든다 — 실패해도 알림 확인 결과는 그대로
+    try { if (bank.refreshPhoneStatus(status.bankOk)) log('폰 결과 한 장 만듦'); } catch (e) { log(`폰 결과 못 만듦 ${e.code || e.name}`); }
     log(`끝 (${r.code})`);
   } catch (e) { log(`프로그램 오류 ${e.code || e.name}`); console.error(e.message); }
   put('daily-status.json', JSON.stringify({ ...status, at: new Date().toISOString() }));

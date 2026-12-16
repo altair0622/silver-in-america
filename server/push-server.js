@@ -1,7 +1,7 @@
 'use strict';
 /*
  * 폰 알림 시험판 서버 — 은행 서버(server.js)와 따로 돈다. 거래 자료를 읽지도, 내주지도 않는다.
- * 내주는 것은 아래 FILES 목록뿐. 127.0.0.1 에서만 열고, 폰은 Tailscale(내 기기끼리만) 주소로 들어온다.
+ * 내주는 것은 아래 FILES 목록과 /bills(결과 한 장 phone-status.json — 공과금 이름·나감/아직만, 금액 없음)뿐. 127.0.0.1 에서만 열고, 폰은 Tailscale(내 기기끼리만) 주소로 들어온다.
  * 실행: node server/push-server.js  (또는 폰알림-켜기.bat)
  */
 const http = require('node:http');
@@ -10,10 +10,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const P = require('./webpush.js');
 const { messageFor } = require('./alerts.js');
+const BillsPage = require('./bills-page.js');
 
 const PORT = Number(process.env.PUSH_PORT || 8791);
 const WEB = path.join(__dirname, 'push-web');
-const STORE = path.join(process.env.PUSH_DATA_DIR || path.join(__dirname, '.data'), 'push.json');
+const DATA = process.env.PUSH_DATA_DIR || path.join(__dirname, '.data');
+const STORE = path.join(DATA, 'push.json');
+const PHONE_STATUS = path.join(DATA, 'phone-status.json');
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'], '/page.js': ['page.js', 'text/javascript; charset=utf-8'],
   '/sw.js': ['sw.js', 'text/javascript; charset=utf-8'], '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json'],
@@ -63,6 +66,11 @@ function createServer() {
       if (!/^(localhost|127\.0\.0\.1|[a-z0-9-]+\.[a-z0-9-]+\.ts\.net)$/.test(host)) return send(403, { error: 'forbidden' });
       const where = req.url.split('?')[0];
       if (req.method === 'GET' && where === '/key') return send(200, { key: readStore().vapid.publicKey });
+      if (req.method === 'GET' && where === '/bills') {
+        let st = null;
+        try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
+        return send(200, Buffer.from(BillsPage.render(st)), 'text/html; charset=utf-8');
+      }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);
       if (req.method !== 'POST' || !['/subscribe', '/test', '/state', '/ack'].includes(where)) return send(404, { error: 'not found' });
 

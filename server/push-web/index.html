@@ -23,10 +23,12 @@ button:disabled { opacity:.5; }
 #say.ok { color:var(--ok); } #say.bad { color:var(--bad); }
 .box { background:var(--surface); border-radius:12px; padding:16px; }
 .box p:last-child { margin:0; }
+.go { display:block; text-align:center; min-height:60px; line-height:60px; border-radius:10px; font-weight:600; font-size:1.1rem; background:var(--surface); color:var(--text); text-decoration:none; margin:0 0 24px; }
 </style>
 </head>
 <body>
 <main>
+  <a class="go" href="bills">이번 달 공과금 보기 →</a>
   <h1>평소와 다른 돈이 나가면 이 폰으로 알려 드려요</h1>
   <p class="muted">PC가 하루 한 번 은행을 확인해요. 평소와 다른 출금이 있을 때와 확인하지 못한 날에만 알림이 와요.</p>
   <button id="on" hidden>알림 켜기</button>
