@@ -214,16 +214,18 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .home-switch { margin: 0 0 16px; }
 .home-switch button { font-size: 1.1rem; font-weight: 700; }
 
-/* 앞으로 1년 세로 막대 (12-17, 서연 판정 + 대표 '전부 보기') */
-.ychart { overflow-x: auto; margin: 8px 0 12px; padding-bottom: 4px; }
-.ycols { display: flex; gap: 6px; min-width: 780px; border-bottom: 2px solid var(--line); }
-.ycol { flex: 1 0 58px; display: flex; flex-direction: column; align-items: stretch; }
+/* 앞으로 1년 세로 막대 (12-17) — 12달이 폰 폭(375px)에 스크롤 없이 들어가게(대표) */
+.ychart { margin: 8px 0 12px; }
+.ycols { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 2px; border-bottom: 2px solid var(--line); }
+.ycol { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .ybar-area { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-.ylab { font-size: .8rem; line-height: 1.25; text-align: center; margin-bottom: 4px; word-break: keep-all; color: var(--text); }
-.yb { display: block; width: 70%; border-radius: 4px 4px 0 0; }
+.ylab { display: flex; flex-direction: column; align-items: center; font-size: .72rem; line-height: 1.15; margin-bottom: 3px; color: var(--text); white-space: nowrap; }
+.ylab .yname { writing-mode: vertical-rl; text-orientation: mixed; font-weight: 600; margin-bottom: 3px; max-height: 120px; overflow: hidden; }
+.yb { display: block; width: 78%; border-radius: 3px 3px 0 0; }
 .yb.big { background: var(--bad); }
-.ystack { display: flex; flex-direction: column-reverse; width: 70%; }
+.ystack { display: flex; flex-direction: column-reverse; width: 78%; }
 .ystack .yb { width: 100%; border-radius: 0; background: var(--cat); border-top: 1px solid var(--bg); }
-.ycol .ym { text-align: center; font-weight: 700; font-size: .9rem; padding-top: 4px; line-height: 1.2; }
+.ycol .ym { text-align: center; font-weight: 700; font-size: .9rem; padding-top: 2px; line-height: 1.15; white-space: nowrap; }
+.ycol .ym small { display: block; font-size: .7rem; font-weight: 600; color: var(--muted); }
 .ylegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .95rem; }
 .ylegend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--cat); vertical-align: -2px; margin-right: 4px; }
