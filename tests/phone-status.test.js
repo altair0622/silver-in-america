@@ -59,3 +59,13 @@ test('결과가 없을 때와 은행 확인 실패를 알려 준다', () => {
   assert.match(render({ ...build(copy, txs, '2026-12-16'), bankOk: false, at: '2026-12-16T14:00:00Z' }), /확인하지 못했어요/);
   assert.ok(!render({ ...build({ ...copy, bills: [{ id: 'x', vendor: '<script>', kind: '기타', dueDay: 1 }] }, [], '2026-12-16'), bankOk: true }).includes('<script>'));
 });
+
+test('안 나간 것이 맨 위, 아직·나감은 접혀 있다', () => {
+  const st = { ...build(copy, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
+  const html = render(st);
+  const iAlert = html.indexOf('나갔어야 하는데 안 나감 1개');
+  assert.ok(iAlert > 0 && iAlert < html.indexOf('<details>'));
+  assert.ok(html.indexOf('확인해 주세요') < html.indexOf('<details>'));
+  const calm = render({ ...st, items: st.items.filter(i => i.key !== 'missed'), counts: { ...st.counts, missed: 0 } });
+  assert.match(calm, /늦은 것 없어요/);
+});

@@ -15,6 +15,10 @@ p { margin:0 0 16px; } .muted { color:var(--muted); } .bad { color:var(--bad); }
 ul { list-style:none; margin:0; padding:0; } li { background:var(--surface); border-radius:12px; padding:14px 16px; margin:0 0 10px; display:flex; gap:12px; align-items:flex-start; justify-content:space-between; }
 li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:600; } li .d { display:block; color:var(--muted); font-size:.95rem; }
 .badge { white-space:nowrap; font-weight:700; } .k-paid .badge { color:var(--ok); } .k-wait .badge { color:var(--muted); } .k-missed .badge, .k-missed b { color:var(--bad); } .k-pick .badge { color:var(--warn); }
+.alert { border:3px solid var(--bad); border-radius:14px; padding:16px; margin:0 0 20px; } .alert .big { color:var(--bad); }
+.calm { border:2px solid var(--ok); border-radius:14px; padding:16px; margin:0 0 20px; } .calm .big { color:var(--ok); } .alert p:last-of-type, .calm p:last-child { margin-bottom:8px; }
+.big { font-size:1.35rem; font-weight:800; margin:0 0 6px; }
+details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }`;
 
 function page(title, body) {
@@ -30,12 +34,21 @@ function render(st) {
   }
   const [y, m] = st.month.split('-');
   const c = st.counts;
+  const row = i => `<li class="k-${esc(i.key)}"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span></div><span class="badge">${esc(i.label)}</span></li>`;
+  const of = k => st.items.filter(i => i.key === k);
   let h = `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
-  h += `<div class="sum"><span class="ok">✓ 나감 ${c.paid}</span><span>○ 아직 ${c.wait}</span>${c.pick ? `<span>? 확인 ${c.pick}</span>` : ''}<span class="${c.missed ? 'bad' : ''}">! 안 나감 ${c.missed}</span></div>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
-  if (c.missed) h += '<p class="bad">빨간 항목은 예정일이 지났는데 은행에서 안 보여요. 은행 앱이나 PC 앱에서 확인해 주세요.</p>';
-  else if (st.items.length && !c.wait && !c.pick) h += '<p class="ok">이번 달 모두 나갔어요.</p>';
-  h += '<ul>' + st.items.map(i => `<li class="k-${esc(i.key)}"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
+  // 제일 중요한 것: 나갔어야 하는데 안 나간 것 (12-16 대표)
+  if (c.missed) {
+    h += `<div class="alert"><p class="big">! 나갔어야 하는데 안 나감 ${c.missed}개</p><p>예정일이 지났는데 은행에서 안 보여요. 은행 앱이나 PC 앱에서 확인해 주세요.</p><ul>${of('missed').map(row).join('')}</ul></div>`;
+  } else if (st.items.length) {
+    h += '<div class="calm"><p class="big">✓ 늦은 것 없어요</p><p>예정일이 지났는데 안 나간 건 없어요.</p></div>';
+  }
+  if (c.pick) h += `<h2>확인해 주세요</h2><ul>${of('pick').map(row).join('')}</ul>`;
+  const rest = [...of('wait'), ...of('paid')];
+  if (rest.length) {
+    h += `<details><summary>나머지 ${rest.length}개 보기 <span class="muted">(아직 ${c.wait} · 나감 ${c.paid})</span></summary><ul>${rest.map(row).join('')}</ul></details>`;
+  }
   if (!st.items.length) h += '<p class="muted">이번 달에 낼 항목이 없어요.</p>';
   if (st.later?.length) {
     h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
