@@ -503,11 +503,19 @@ function amountTableHtml(months) {
 }
 
 // 앞으로 1년, 달마다 나갈 돈을 막대로 — 큰돈(HOA·재산세 같은 가끔 돈)이 어느 달에 몰리는지 한눈에(서연 12-07 제안, 대표 12-17 "너무 좋아")
-// 금액은 항목에 적어 둔 '많을 때'(없으면 '보통') 기준 예상값. 금액을 안 적은 항목은 막대에 안 들어가고 이름만 센다.
+// 금액을 안 적은 항목은 막대에 안 들어가고 이름만 센다.
 function yearBarsHtml() {
   const now = thisMonth();
   const months = Array.from({ length: 12 }, (_, i) => addMonths(now, i));
-  const est = b => { const v = Number(b.amountMax || b.amountMin); return v > 0 ? v : null; };
+  // 예상 금액: 최근 실제로 나간 세 번의 가운데 값(한 번 튄 금액에 안 끌려가게) → 없으면 적어 둔 범위의 가운데 → 보통 금액
+  // (12-17 대표 '의심스럽다': '많을 때' 값을 쓰니 한 번 크게 나간 적 있는 항목이 매달 그만큼으로 세어져 합계가 크게 부풀었음)
+  const est = b => {
+    const paid = db.payments.filter(p => p.billId === b.id && p.amount != null && Number(p.amount) > 0).sort((x, y) => x.paidDate.localeCompare(y.paidDate)).slice(-3).map(p => Number(p.amount)).sort((x, y) => x - y);
+    if (paid.length) return paid[Math.floor((paid.length - 1) / 2)];
+    const lo = Number(b.amountMin), hi = Number(b.amountMax);
+    const v = lo > 0 && hi > 0 ? (lo + hi) / 2 : lo > 0 ? lo : hi;
+    return v > 0 ? v : null;
+  };
   const rows = months.map(ym => {
     let usual = 0, big = 0; const bigNames = [], noAmt = [];
     for (const b of activeBills().filter(x => L.isDueMonth(x, ym))) {
@@ -521,7 +529,7 @@ function yearBarsHtml() {
   const pct = v => `${Math.max(v > 0 ? 1.5 : 0, (v / max) * 100).toFixed(1)}%`;
   const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
   let h = '<h2>앞으로 1년, 달마다 나갈 돈</h2>'
-    + '<p class="hint">항목에 적은 금액으로 셈한 예상이에요. <span class="key usual"></span> 매달 나가는 돈 <span class="key big"></span> 가끔 나가는 큰돈</p><ul class="ybars">';
+    + '<p class="hint">최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액). <span class="key usual"></span> 매달 나가는 돈 <span class="key big"></span> 가끔 나가는 큰돈</p><ul class="ybars">';
   for (const r of rows) {
     h += `<li${r.big ? ' class="has-big"' : ''}><span class="ym">${r.ym.slice(0, 4) > now.slice(0, 4) ? '내년 ' : ''}${shortMonth(r.ym)}</span>
       <span class="track" aria-hidden="true"><i class="usual" style="width:${pct(r.usual)}"></i><i class="big" style="width:${r.big ? pct(r.big) : '0%'}"></i></span>
