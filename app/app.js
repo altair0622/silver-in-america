@@ -505,6 +505,7 @@ function amountTableHtml(months) {
 // 앞으로 1년 막대(대표 12-17 "너무 좋아" → 서연 판정 reviews/silver-in-america/2026-12-17-1년보기-막대.md, 지안 12-17)
 // 기본: 가끔 나가는 큰돈만 세로 막대 + 막대 위에 이름, 매달 나가는 돈은 그림 밖 한 줄.
 // '전부 보기': x축 달 · y축 돈 · 항목별로 쌓는 세로 막대(대표 제안). 고른 모양은 기억한다.
+let yearDetail = []; // 전부 보기: 달마다 묶음별 금액(막대를 누르면 보여 줌)
 function yearBarsHtml() {
   const now = thisMonth();
   const months = Array.from({ length: 12 }, (_, i) => addMonths(now, i));
@@ -555,19 +556,34 @@ function yearBarsHtml() {
       h += '</div></div>';
     }
   } else {
-    const max = Math.max(1, ...rows.map(r => r.usual + r.bigSum));
-    h += `<p class="hint">달마다 나갈 돈을 항목별로 쌓았어요. 색은 묶음(집·공과금·대출·카드 …)이에요. 가장 높은 달 ${whole(max)}.</p><div class="ychart"><div class="ycols">`;
-    for (const r of rows) {
-      const tot = r.usual + r.bigSum;
-      h += `<div class="ycol"><div class="ybar-area" style="height:${H + 30}px"><span class="ylab"><b>${short(tot)}</b></span><span class="ystack">`;
-      for (const x of [...r.parts].sort((a, c) => c.v - a.v)) {
-        h += `<i class="yb cat-${catOf(x.b)}" style="height:${Math.max(2, Math.round(x.v / max * H))}px" title="${esc(billName(x.b))} ${whole(x.v)}"></i>`;
-      }
-      h += `</span></div><span class="ym">${mLabel(r.ym)}</span></div>`;
-    }
-    h += '</div></div>';
-    const cats = [...new Map(rows.flatMap(r => r.parts).map(x => [catOf(x.b), L.kindGroup(x.b.kind).label])).entries()];
-    h += '<p class="ylegend">' + cats.map(([k, t]) => `<span class="cat-${k}"><i></i>${esc(t)}</span>`).join('') + '</p>';
+    // 묶음 넷만, 아래부터 쌓는 순서(대표 12-17 "색 바꾸고 디자인 다시" — 항목별 얇은 조각 대신 묶음 덩어리).
+    // 색은 dataviz 검사(validate_palette) 통과한 한 벌: 파랑·청록·보라 + 가끔 큰돈만 주황.
+    const GROUPS = [
+      { key: 'home', label: '집', test: x => !x.big && L.kindGroup(x.b.kind).key === 'home' },
+      { key: 'loan', label: '대출·차', test: x => !x.big && L.kindGroup(x.b.kind).key === 'loan' },
+      { key: 'bills', label: '공과금·기타', test: x => !x.big && !['home', 'loan'].includes(L.kindGroup(x.b.kind).key) },
+      { key: 'big', label: '가끔 큰돈', test: x => x.big },
+    ];
+    const sums = rows.map(r => GROUPS.map(g => r.parts.filter(g.test).reduce((t, x) => t + x.v, 0)));
+    const tots = sums.map(a => a.reduce((t, v) => t + v, 0));
+    const max = Math.max(1, ...tots);
+    const top = tots.indexOf(Math.max(...tots));
+    const avg = rows.reduce((t, r) => t + r.usual, 0) / rows.length;
+    const used = GROUPS.filter((_, gi) => sums.some(a => a[gi] > 0));
+    h += `<p class="lead">매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}</p>`;
+    h += '<p class="ylegend">' + used.map(g => `<span class="yg-${g.key}"><i></i>${esc(g.label)}</span>`).join('') + '</p>';
+    h += '<div class="ychart"><div class="ycols">';
+    rows.forEach((r, i) => {
+      const segs = GROUPS.map((g, gi) => ({ g, v: sums[i][gi] })).filter(x => x.v > 0);
+      const tip = segs.map(x => `${x.g.label} ${whole(x.v)}`).join(', ');
+      h += `<button type="button" class="ycol" data-ym="${i}" aria-label="${Number(r.ym.slice(5))}월 합계 ${whole(tots[i])}: ${esc(tip)}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
+      segs.forEach(x => { h += `<i class="yb yg-${x.g.key}" style="height:${Math.max(3, Math.round(x.v / max * H))}px"></i>`; });
+      h += `</span></span><span class="ym">${mLabel(r.ym)}</span></button>`;
+    });
+    h += '</div></div><div id="ydetail" class="ydetail" aria-live="polite">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
+    yearDetail = rows.map((r, i) => `<b>${monthLabel(r.ym)}</b> 합계 ${whole(tots[i])}<br>`
+      + GROUPS.map((g, gi) => sums[i][gi] > 0 ? `<span class="yg-${g.key}"><i></i>${esc(g.label)} ${whole(sums[i][gi])}</span>` : '').join(' ')
+      + (r.big.length ? `<br><span class="muted">큰돈: ${esc(r.big.map(x => billName(x.b)).join(', '))}</span>` : ''));
   }
   h += '<p class="hint">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
   if (noAmt.size) h += `<p class="hint">금액을 안 적어서 막대에 안 넣은 항목: ${esc([...noAmt].join(', '))}</p>`;
@@ -603,6 +619,8 @@ function screenHistory() {
   }
   render('지난 기록', html, 'history');
   bindGroupSwitch(screenHistory);
+  const showMonth = btn => { view.querySelectorAll('.ycol[data-ym]').forEach(x => x.classList.toggle('on', x === btn)); const d = document.getElementById('ydetail'); if (d) d.innerHTML = yearDetail[Number(btn.dataset.ym)] || ''; };
+  view.querySelectorAll('.ycol[data-ym]').forEach(btn => { btn.onclick = () => showMonth(btn); btn.onmouseenter = () => showMonth(btn); btn.onfocus = () => showMonth(btn); });
   view.querySelectorAll('[data-yview]').forEach(btn => btn.onclick = () => { db.yearView = btn.dataset.yview; save(); screenHistory(); });
   view.querySelectorAll('[data-span]').forEach(btn => btn.onclick = () => { db.historySpan = Number(btn.dataset.span); save(); screenHistory(); });
 }

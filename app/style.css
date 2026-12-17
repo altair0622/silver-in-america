@@ -222,10 +222,21 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .ylab { display: flex; flex-direction: column; align-items: center; font-size: .72rem; line-height: 1.15; margin-bottom: 3px; color: var(--text); white-space: nowrap; }
 .ylab .yname { writing-mode: vertical-rl; text-orientation: mixed; font-weight: 600; margin-bottom: 3px; max-height: 120px; overflow: hidden; }
 .yb { display: block; width: 78%; border-radius: 3px 3px 0 0; }
-.yb.big { background: var(--bad); }
+.yb.big { background: var(--y-big); }
 .ystack { display: flex; flex-direction: column-reverse; width: 78%; }
-.ystack .yb { width: 100%; border-radius: 0; background: var(--cat); border-top: 1px solid var(--bg); }
+.ystack .yb { width: 100%; border-radius: 0; border-top: 2px solid var(--bg); }
+.ystack .yb:last-child { border-radius: 4px 4px 0 0; }
 .ycol .ym { text-align: center; font-weight: 700; font-size: .9rem; padding-top: 2px; line-height: 1.15; white-space: nowrap; }
 .ycol .ym small { display: block; font-size: .7rem; font-weight: 600; color: var(--muted); }
 .ylegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .95rem; }
 .ylegend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--cat); vertical-align: -2px; margin-right: 4px; }
+/* 전부 보기 색 한 벌 — dataviz validate_palette 통과(밝게: 파랑·청록·보라·주황 / 어둡게: 같은 색을 어두운 바탕용 단계로). 빨강은 '안 나감' 전용이라 막대에 안 씀 */
+:root { --y-home: #257de0; --y-loan: #00b894; --y-bills: #6a4ce2; --y-big: #f47230; }
+@media (prefers-color-scheme: dark) { :root { --y-home: #338ced; --y-loan: #00a888; --y-bills: #9887ef; --y-big: #e76624; } }
+.yg-home { --yc: var(--y-home); } .yg-loan { --yc: var(--y-loan); } .yg-bills { --yc: var(--y-bills); } .yg-big { --yc: var(--y-big); }
+.ystack .yb { background: var(--yc); }
+.ylegend span i, .ydetail span i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--yc); vertical-align: -2px; margin-right: 4px; }
+button.ycol { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; border-radius: 4px; }
+button.ycol.on { background: var(--surface); outline: 2px solid var(--accent); }
+.ydetail { background: var(--surface); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; min-height: 3.2em; line-height: 1.7; }
+.ydetail span { white-space: nowrap; margin-right: 10px; }
