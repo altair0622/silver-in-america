@@ -40,9 +40,9 @@ test('나감·아직·안 나감·수표 확인·가끔 돈을 가른다', () =>
 
 test('결과에는 계좌·거래 이름이 없고, 금액은 1년 보기에만 있다', () => {
   const r = build(copy, txs, '2026-12-16');
-  const { years, ...rest } = r;
+  const { years, history, list, ...rest } = r; // 금액은 1년·지난 기록·설정 탭에만
   const json = JSON.stringify(rest);
-  for (const bad of ['1111', 'Check #', 'GEORGIA POWER BILL', 'acc1', '"p1"']) assert.ok(!JSON.stringify(years).includes(bad), bad);
+  for (const bad of ['1111', 'Check #', 'GEORGIA POWER BILL', 'acc1', '"p1"']) assert.ok(!JSON.stringify({ years, history, list }).includes(bad), bad);
   for (const bad of ['131', '1050', '1000', '1111', 'Check #', 'GEORGIA POWER BILL', '$', 'acc1', 'p1']) assert.ok(!json.includes(bad), bad);
   // 화면 글자(색 코드 같은 CSS 는 빼고)
   const text = render({ ...r, at: '2026-12-16T14:00:00Z', bankOk: true }).replace(/<style>[\s\S]*<\/style>/, '').split('id="year"')[0];
@@ -103,9 +103,25 @@ test('폰에도 집 고르기와 앞으로 1년(큰돈만 / 전부 보기)', () 
   const me = render(st, new URLSearchParams(''));
   assert.match(me, /class="on" href="\?home=me/);         // 처음엔 첫 집
   assert.ok(!me.includes('Dad Power') && me.includes('City Water'));
-  assert.match(me, /매달 약 \$/);
-  const dad = render(st, new URLSearchParams('home=dad&y=all&m=0'));
-  assert.ok(dad.includes('Dad Power') && !dad.includes('City Water'));
+  assert.match(render(st, new URLSearchParams('tab=history')), /매달 약 \$/);
+  const dad = render(st, new URLSearchParams('tab=history&home=dad&y=all&m=0'));
+  assert.ok(render(st, new URLSearchParams('home=dad')).includes('Dad Power') && !dad.includes('City Water'));
   assert.match(dad, /2026년 12월<\/b> 합계 \$80/);
   assert.ok(!render(st, new URLSearchParams('home=<x>&m=99')).includes('<x>'));
+});
+
+test('폰에도 아래 탭 셋 — 지난 기록 금액표, 설정은 보기만', () => {
+  const pays = [...copy.payments, { billId: 'pw', month: '2026-11', paidDate: '2026-11-05', txId: 'x', amount: 140 }];
+  const st = { ...build({ ...copy, payments: pays }, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
+  const now = render(st, new URLSearchParams(''));
+  assert.match(now, /<nav class="tabs"/);
+  assert.match(now, /aria-current="page">이번 달</);
+  const hist = render(st, new URLSearchParams('tab=history'));
+  assert.match(hist, /달별 금액/);
+  assert.match(hist, /\$140/);                   // 11월 전기
+  assert.match(hist, /aria-current="page">지난 기록</);
+  const list = render(st, new URLSearchParams('tab=list'));
+  assert.match(list, /보기만/);
+  assert.match(list, /매월 5일 · 자동이체/);
+  for (const bad of ['<form', '<input', '<button', '<script', '1111']) assert.ok(!(now + hist + list).includes(bad), bad);
 });

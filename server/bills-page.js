@@ -45,6 +45,15 @@ details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; paddin
 @media (prefers-color-scheme: dark) { :root { --y-home:#338ced; --y-loan:#00a888; --y-bills:#9887ef; --y-big:#e76624; } }
 .yg-home { --yc:var(--y-home); } .yg-loan { --yc:var(--y-loan); } .yg-bills { --yc:var(--y-bills); } .yg-big { --yc:var(--y-big); }
 .ylegend { display:flex; flex-wrap:wrap; gap:6px 14px; } .ylegend i, .ydetail i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:4px; }
+body { padding-bottom:84px; }
+.tabs { position:fixed; left:0; right:0; bottom:0; display:flex; background:var(--surface); border-top:1px solid var(--muted); z-index:5; }
+.tabs a { flex:1; text-align:center; padding:16px 4px 18px; font-size:1.05rem; font-weight:700; text-decoration:none; color:var(--muted); }
+.tabs a.on { color:var(--accent); box-shadow:inset 0 3px 0 var(--accent); }
+.twrap { overflow-x:auto; } table.amt { border-collapse:collapse; width:100%; font-size:.85rem; }
+.amt th, .amt td { padding:6px 4px; border-bottom:1px solid var(--surface); text-align:right; white-space:nowrap; }
+.amt th:first-child { text-align:left; white-space:normal; min-width:6.5em; position:sticky; left:0; background:var(--bg); z-index:1; } .amt th small { display:block; color:var(--muted); font-weight:400; }
+.amt tr.grp th, .amt tr.grp td { background:var(--surface); text-align:left; padding-top:8px; } .amt tfoot td, .amt tfoot th { font-weight:800; border-top:2px solid var(--muted); }
+.amt .c-none { color:var(--muted); } .amt .c-missed { color:var(--bad); font-weight:700; } .amt .c-wait { color:var(--muted); }
 .ydetail { background:var(--surface); border-radius:10px; padding:10px 12px; margin:12px 0; line-height:1.7; } .ydetail span { white-space:nowrap; margin-right:10px; }`;
 
 function page(title, body) {
@@ -112,7 +121,9 @@ function render(st, q) {
   const home = homes.find(x => x.id === get('home'))?.id || homes[0]?.id || null;
   const view = get('y') === 'all' ? 'all' : 'big';
   const pickM = /^([0-9]|1[01])$/.test(get('m') || '') ? Number(get('m')) : null;
-  const link = over => { const p = { home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
+  // 아래 탭 셋(대표 12-17 "PC 앱 아래 탭 3개, 폰에서도") — 이번 달 / 지난 기록 / 설정(보기만)
+  const tab = ['history', 'list'].includes(get('tab')) ? get('tab') : 'now';
+  const link = over => { const p = { tab: tab === 'now' ? null : tab, home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
   const mine = i => !home || !i.homeId || i.homeId === home;
   st = { ...st, items: st.items.filter(mine), later: (st.later || []).filter(mine) };
   const c = { paid: 0, pick: 0, wait: 0, missed: 0 };
@@ -124,6 +135,8 @@ function render(st, q) {
   const of = k => st.items.filter(i => i.key === k);
   let h = '';
   if (homes.length > 1) h += '<div class="seg">' + homes.map(x => `<a class="${x.id === home ? 'on' : ''}" href="${link({ home: x.id, m: null })}">${esc(x.name)}</a>`).join('') + '</div>';
+  if (tab === 'history') return page('지난 기록', h + historyHtml(st, home, link, view, pickM) + foot(st));
+  if (tab === 'list') return page('설정', h + listHtml(st, home) + foot(st));
   h += `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
   // 제일 중요한 것: 나갔어야 하는데 안 나간 것 (12-16 대표)
@@ -141,11 +154,48 @@ function render(st, q) {
   if (st.later?.length) {
     h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
   }
-  h += yearHtml(home ? st.years?.[home] : null, link, view, pickM);
-  h += `<div class="box muted" style="margin-top:24px"><p>보기만 하는 페이지예요. 고치는 건 PC 앱에서 해요. 목록은 PC 앱을 열 때 새로 보내져요.</p>
+  if (st.years && home) h += `<p class="muted" style="margin-top:20px">앞으로 1년·달별 금액은 아래 <a href="${link({ tab: 'history', m: null })}">지난 기록</a>에 있어요.</p>`;
+  return page('이번 달 공과금', h + foot(st));
+
+  function foot(st) {
+    let h = `<div class="box muted" style="margin-top:24px"><p>보기만 하는 페이지예요. 고치는 건 PC 앱에서 해요. 목록은 PC 앱을 열 때 새로 보내져요.</p>
 <p>결과 만든 때: ${esc(when(st.at))} · 은행 자료 받은 때: ${esc(st.bankAt ? when(st.bankAt) : '모름')}</p><p>PC가 매일 오전 9시에 새로 만들어요. PC가 꺼져 있으면 이 페이지도 안 열려요.</p></div>`;
-  h += '<p style="margin-top:16px"><a href="./">← 알림 페이지</a></p>';
-  return page('이번 달 공과금', h);
+    h += '<p style="margin-top:16px"><a href="./">← 알림 페이지</a></p>';
+    // 아래 탭(PC 앱과 같은 이름·순서). 링크라 스크립트가 없어도 된다
+    const t = (k, label) => `<a class="${tab === k ? 'on' : ''}" href="${link({ tab: k === 'now' ? null : k, m: null })}"${tab === k ? ' aria-current="page"' : ''}>${label}</a>`;
+    return h + `<nav class="tabs" aria-label="화면">${t('now', '이번 달')}${t('history', '지난 기록')}${t('list', '설정')}</nav>`;
+  }
+}
+
+// 지난 기록 탭: 앞으로 1년 + 최근 여섯 달 항목별 나간 금액(PC 앱 '지난 기록'과 같은 순서)
+function historyHtml(st, home, link, view, pickM) {
+  if (!st.history || !home) return '<h1>지난 기록</h1><p class="muted">PC 앱을 한 번 열면 여기에도 보여요.</p>';
+  let h = '<h1>지난 기록</h1>' + yearHtml(st.years?.[home], link, view, pickM);
+  const hs = st.history[home];
+  if (!hs?.groups.length) return h;
+  const mm = x => `${Number(x.slice(5))}월`;
+  h += '<h2>달별 금액</h2><p class="muted" style="font-size:.9rem">최근 여섯 달 나간 금액이에요. "—"는 낼 차례가 아닌 달.</p><div class="twrap"><table class="amt"><thead><tr><th>항목</th>'
+    + hs.months.map(x => `<th>${mm(x)}</th>`).join('') + '</tr></thead><tbody>';
+  for (const g of hs.groups) {
+    h += `<tr class="grp"><th>${esc(g.title)}</th><td colspan="${hs.months.length}"></td></tr>`; // 이름 칸만 고정되게 둘로
+    for (const r of g.rows) h += `<tr><th>${esc(r.name)}${r.name.includes(r.vendor) ? '' : `<small>${esc(r.vendor)}</small>`}</th>${r.cells.map(c => `<td class="c-${esc(c.k)}">${esc(c.t)}</td>`).join('')}</tr>`;
+  }
+  h += `</tbody><tfoot><tr><th>합계</th>${hs.totals.map((t, i) => `<td>${t ? whole(t) : i === hs.totals.length - 1 ? '아직' : '$0'}</td>`).join('')}</tr></tfoot></table></div>`;
+  h += '<p class="muted" style="font-size:.9rem">이번 달 합계는 아직 안 나간 항목을 빼고 셌어요. 금액 고치기·달마다 자세히는 PC 앱에서 해요.</p>';
+  return h;
+}
+
+// 설정 탭: 고치는 곳이 아니라 '무엇을 언제 어떻게 내는지' 보기만. 계좌·은행 연결·백업은 PC 앱에만
+function listHtml(st, home) {
+  let h = '<h1>설정</h1><p class="muted">여기서는 목록을 보기만 해요. 항목 고치기·계좌·은행 연결은 PC 앱 설정에서 해요.</p>';
+  const ls = st.list?.[home];
+  if (!ls) return h + '<p class="muted">PC 앱을 한 번 열면 여기에도 보여요.</p>';
+  if (!ls.length) return h + '<p class="muted">이 집에는 아직 항목이 없어요.</p>';
+  const groups = [...new Set(ls.map(x => x.group))];
+  for (const g of groups) {
+    h += `<h2>${esc(g)}</h2><ul>` + ls.filter(x => x.group === g).map(x => `<li><div><b>${esc(x.name)}</b>${x.name.includes(x.vendor) ? '' : `<span class="co">${esc(x.vendor)}</span>`}<span class="d">${esc(x.when)} · ${esc(x.how)}</span></div><span class="badge">${esc(x.amount)}</span></li>`).join('') + '</ul>';
+  }
+  return h;
 }
 
 module.exports = { render };

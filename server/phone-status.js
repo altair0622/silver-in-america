@@ -9,6 +9,7 @@ const L = require('../app/logic.js');
 
 const dayLabel = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 const billName = b => b.label || (b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
+const METHODS = { auto: '자동이체', card: '카드 자동결제', check: '수표', manual: '직접 냄' };
 const HOW = { card: '카드라 PC 앱에서 명세서 보고 눌러 주세요', check: '수표라 빠져나가면 PC 앱에서 골라 주세요' };
 
 /*
@@ -31,13 +32,13 @@ function build(copy, txs, today) {
   const last4Of = id => (copy.accounts || []).find(a => a.id === id)?.last4 || '';
   const active = (copy.bills || []).filter(b => b.active !== false && (!b.since || b.since <= ym));
   const bills = active.filter(b => L.isDueMonth(b, ym));
-  const payments = (copy.payments || []).filter(p => p.month === ym).map(p => ({ billId: p.billId, paidDate: p.paidDate, txId: p.txId }));
+  const payments = (copy.payments || []).filter(p => p.month === ym).map(p => ({ billId: p.billId, paidDate: p.paidDate, txId: p.txId, amount: p.amount }));
 
   // 앱에서 아직 안 눌렀어도 은행 거래가 맞으면 '나감'으로 본다(앱의 '은행에서 확인하기'와 같은 계산)
   const used = new Set((copy.payments || []).map(p => p.txId).filter(Boolean));
   const count = id => payments.filter(p => p.billId === id).length;
   for (const { bill, tx } of L.matchMonth(bills, ym, txs, { graceDays: grace, last4Of, paidCount: count, used })) {
-    payments.push({ billId: bill.id, paidDate: tx.date, txId: tx.id });
+    payments.push({ billId: bill.id, paidDate: tx.date, txId: tx.id, amount: tx.amount }); // 금액은 지난 기록 표에만
   }
 
   const items = bills.map(b => {
@@ -45,7 +46,7 @@ function build(copy, txs, today) {
     const dates = L.dueDates(b, ym);
     const n = b.every ? dates.length : 1, k = Math.min(pays.length, n);
     const frac = n > 1 ? ` (${k}/${n})` : '';
-    const base = { name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b), homeId: homeId(b) };
+    const base = { id: b.id, name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b), homeId: homeId(b) };
     if (k >= n) return { ...base, key: 'paid', label: '✓ 나감', detail: `${dayLabel(pays[pays.length - 1].paidDate)} 나감${n > 1 ? ` (${n}번 모두)` : ''}` };
     const due = b.every ? dates[k] : L.dueDate(b, ym);
     const wait = b.method === 'check' ? Math.max(grace, L.CHECK_WAIT_DAYS) : grace;
@@ -77,7 +78,37 @@ function build(copy, txs, today) {
       noAmt: plan.noAmt.map(billName),
     };
   }
-  return { month: ym, today, items, later, counts, homes, years };
+  // 지난 기록 탭: 최근 여섯 달 항목별 나간 금액(PC 앱 '달별 금액'과 같은 칸). 폰 폭에 맞춰 여섯 달만
+  const months = Array.from({ length: 6 }, (_, i) => L.addMonths(ym, i - 5));
+  const allPays = (copy.payments || []).filter(p => p.month !== ym).concat(payments.map(p => ({ ...p, month: ym })));
+  const amtOf = (pays, id) => pays.filter(p => p.billId === id && p.amount != null).reduce((t, p) => t + Number(p.amount), 0);
+  const cell = (b, m) => {
+    const pays = allPays.filter(p => p.billId === b.id && p.month === m);
+    if ((b.since && b.since > m) || (b.active === false && !pays.length) || (!L.isDueMonth(b, m) && !pays.length)) return { t: '—', k: 'none' };
+    if (pays.length) { const a = amtOf(pays, b.id); return a ? { t: '$' + Math.round(a).toLocaleString('en-US'), k: 'paid', v: a } : { t: '✓', k: 'paid' }; }
+    if (m === ym) { const it = items.find(i => i.id === b.id); return it?.key === 'missed' ? { t: '! 안 나감', k: 'missed' } : { t: '아직', k: 'wait' }; }
+    return { t: '! 안 나감', k: 'missed' };
+  };
+  const history = {}, list = {};
+  for (const h of homes) {
+    const mine = (copy.bills || []).filter(b => homeId(b) === h.id
+      && ((b.active !== false && (!b.since || b.since <= ym)) || (b.active === false && months.some(m => allPays.some(p => p.billId === b.id && p.month === m)))));
+    const groups = [...L.KIND_GROUPS, L.OTHER_GROUP].map(g => ({ title: g.label,
+      rows: mine.filter(b => L.kindGroup(b.kind).key === g.key).map(b => ({ name: billName(b), vendor: b.vendor || '', cells: months.map(m => cell(b, m)) })) }))
+      .filter(g => g.rows.length);
+    const totals = months.map((m, i) => Math.round(groups.reduce((t, g) => t + g.rows.reduce((u, r) => u + (r.cells[i].v || 0), 0), 0)));
+    history[h.id] = { months, groups, totals };
+    // 목록 탭: 무엇을 언제 어떻게 내는지(보기만). 계좌번호는 안 보낸다
+    const gi = b => [...L.KIND_GROUPS, L.OTHER_GROUP].indexOf(L.kindGroup(b.kind));
+    const usd = v => '$' + Number(v).toLocaleString('en-US');
+    list[h.id] = (copy.bills || []).filter(b => homeId(b) === h.id && b.active !== false).sort((x, y) => gi(x) - gi(y)).map(b => ({
+      name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, how: METHODS[b.method] || '',
+      when: b.every ? `${b.every / 7}주마다` : b.months?.length ? `${b.months.join('·')}월 ${b.dueDay}일` : `매월 ${b.dueDay}일`,
+      amount: b.amountMin == null || b.amountMin === '' ? '금액 정해지지 않음'
+        : b.amountMax && Number(b.amountMax) !== Number(b.amountMin) ? `${usd(b.amountMin)} ~ ${usd(b.amountMax)}` : usd(b.amountMin),
+    }));
+  }
+  return { month: ym, today, items, later, counts, homes, years, history, list };
 }
 
 // 앱이 보낸 목록에서 폰 결과에 필요한 것만 남긴다(메모·가족 한마디는 버린다. 나간 금액은 1년 예상에만 쓴다)
