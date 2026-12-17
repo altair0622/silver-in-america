@@ -214,15 +214,16 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .home-switch { margin: 0 0 16px; }
 .home-switch button { font-size: 1.1rem; font-weight: 700; }
 
-/* 앞으로 1년 막대 (12-17) */
-.ybars { list-style: none; margin: 8px 0 16px; padding: 0; }
-.ybars li { display: grid; grid-template-columns: 4.6em 1fr auto; gap: 4px 10px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
-.ybars .ym { font-weight: 700; }
-.ybars .track { display: flex; height: 22px; background: var(--surface); border-radius: 6px; overflow: hidden; }
-.ybars .track i { display: block; height: 100%; }
-.ybars i.usual, .key.usual { background: var(--accent); opacity: .55; }
-.ybars i.big, .key.big { background: var(--bad); }
-.ybars .sum { font-variant-numeric: tabular-nums; }
-.ybars .names { grid-column: 2 / 4; color: var(--bad); font-weight: 600; font-size: .95rem; }
-.ybars li.has-big .ym { color: var(--bad); }
-.key { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin: 0 2px 0 8px; }
+/* 앞으로 1년 세로 막대 (12-17, 서연 판정 + 대표 '전부 보기') */
+.ychart { overflow-x: auto; margin: 8px 0 12px; padding-bottom: 4px; }
+.ycols { display: flex; gap: 6px; min-width: 780px; border-bottom: 2px solid var(--line); }
+.ycol { flex: 1 0 58px; display: flex; flex-direction: column; align-items: stretch; }
+.ybar-area { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+.ylab { font-size: .8rem; line-height: 1.25; text-align: center; margin-bottom: 4px; word-break: keep-all; color: var(--text); }
+.yb { display: block; width: 70%; border-radius: 4px 4px 0 0; }
+.yb.big { background: var(--bad); }
+.ystack { display: flex; flex-direction: column-reverse; width: 70%; }
+.ystack .yb { width: 100%; border-radius: 0; background: var(--cat); border-top: 1px solid var(--bg); }
+.ycol .ym { text-align: center; font-weight: 700; font-size: .9rem; padding-top: 4px; line-height: 1.2; }
+.ylegend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .95rem; }
+.ylegend i { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--cat); vertical-align: -2px; margin-right: 4px; }
