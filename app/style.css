@@ -169,14 +169,14 @@ p { margin: 8px 0; }
 
 /* 지난 기록: 항목 × 여섯 달 금액표 — 폰에서는 옆으로 밀고, 항목 이름 칸은 왼쪽에 고정 */
 .table-wrap { margin: 8px 0; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-table.amounts { width: 100%; min-width: 560px; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
+table.amounts { width: 100%; border-collapse: collapse; table-layout: fixed; font-variant-numeric: tabular-nums; }
 .amounts thead th:first-child, .amounts tbody th, .amounts tfoot th { position: sticky; left: 0; background: var(--bg); z-index: 1; }
-.amounts th, .amounts td { padding: 8px 4px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.amounts th, .amounts td { padding: 6px 2px; border-bottom: 1px solid var(--line); vertical-align: middle; }
 .amounts thead th { font-size: .9rem; color: var(--muted); font-weight: 600; text-align: right; }
-.amounts thead th:first-child, .amounts tbody th, .amounts tfoot th { text-align: left; width: 28%; }
+.amounts thead th:first-child, .amounts tbody th, .amounts tfoot th { text-align: left; width: 30%; overflow-wrap: break-word; }
 .amounts tbody th { font-weight: 600; font-size: .95rem; }
-.amounts td { text-align: right; }
-.amounts td a { display: block; min-height: 40px; padding: 4px 2px; color: inherit; text-decoration: none; border-radius: 8px; }
+.amounts td { text-align: right; white-space: nowrap; }
+.amounts td a { display: block; min-height: 40px; padding: 10px 1px; color: inherit; text-decoration: none; border-radius: 8px; }
 .amounts td small { display: block; font-size: .8rem; font-weight: 700; }
 .amounts td.flag a { background: var(--flag-bg); font-weight: 700; }
 .amounts td.wait { color: var(--wait); }
@@ -206,8 +206,6 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .relink { border: 2px solid var(--bad); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: var(--surface); }
 .relink p { margin: 0 0 8px; }
 .amounts tfoot td small { display: block; font-size: .75rem; color: var(--bad); }
-.amounts.y12 { min-width: 1000px; }
-.amounts.y12 thead th:first-child, .amounts.y12 tbody th, .amounts.y12 tfoot th { width: 15%; }
 
 .big-q { font-size: 1.35rem; line-height: 1.5; margin: 0 0 8px; }
 
@@ -240,3 +238,17 @@ button.ycol { background: none; border: 0; padding: 0; font: inherit; color: inh
 button.ycol.on { background: var(--surface); outline: 2px solid var(--accent); }
 .ydetail { background: var(--surface); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; min-height: 3.2em; line-height: 1.7; }
 .ydetail span { white-space: nowrap; margin-right: 10px; }
+
+/* 달별 금액: 옆으로 밀지 않게 촘촘히(대표 12-17). 좁은 폰에서는 글자를 조금 줄여 여섯 달이 한눈에 */
+small.unit { display: block; font-weight: 400; font-size: .75rem; }
+h3.half { margin: 18px 0 0; font-size: 1rem; color: var(--muted); }
+@media (max-width: 520px) {
+  .amounts td, .amounts thead th { font-size: .82rem; }
+  .amounts tbody th { font-size: .78rem; letter-spacing: -.02em; }
+  .amounts tbody th small { font-size: .72rem; }
+  .amounts td small { font-size: .68rem; letter-spacing: -.02em; }
+  .amounts thead th:first-child, .amounts tbody th, .amounts tfoot th { width: 24%; }
+  .amounts tfoot td { font-size: .72rem; letter-spacing: -.03em; }
+  .amounts td { padding-left: 0; padding-right: 1px; }
+  .amounts td a { padding-left: 0; padding-right: 0; }
+}

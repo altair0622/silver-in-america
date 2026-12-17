@@ -475,16 +475,16 @@ function amountCell(b, ym) {
   const prev = addMonths(ym, -1);
   const sameCount = !b.every || paymentsFor(b.id, prev).length === paymentsFor(b.id, ym).length;
   const c = sameCount ? L.change(paidAmount(b, prev), cur) : null;
-  if (!c || !c.flag) return `<td>${link(`$${Math.round(cur)}`)}</td>`;
+  if (!c || !c.flag) return `<td>${link(`${Math.round(cur)}`)}</td>`;
   const up = c.diff > 0;
-  return `<td class="flag">${link(`$${Math.round(cur)}<small>${up ? '▲' : '▼'} ${Math.round(Math.abs(c.pct) * 100)}%</small>`)}</td>`;
+  return `<td class="flag">${link(`${Math.round(cur)}<small>${up ? '▲' : '▼'}${Math.round(Math.abs(c.pct) * 100)}%</small>`)}</td>`;
 }
 
 function amountTableHtml(months) {
   // 목록에서 뺀 항목도 이 기간에 나간 기록이 있으면 보인다(예: 카드로 바꿔 더는 안 나가는 집값)
   const bills = db.bills.filter(b => (b.active !== false && (!b.since || b.since <= months[months.length - 1]))
     || (b.active === false && months.some(m => paymentFor(b.id, m))));
-  const head = `<tr><th scope="col">항목</th>${months.map(m => `<th scope="col">${shortMonth(m)}</th>`).join('')}</tr>`;
+  const head = `<tr><th scope="col">항목 <small class="unit">(단위 $)</small></th>${months.map(m => `<th scope="col">${shortMonth(m)}</th>`).join('')}</tr>`;
   let body = '';
   for (const g of groupBills(bills)) {
     body += `<tr class="grp"><th colspan="${months.length + 1}" scope="rowgroup"${g.key ? ` class="cat-head cat-${g.key}"` : ''}>${g.key ? '<i aria-hidden="true"></i>' : ''}${esc(g.title)}</th></tr>`;
@@ -495,10 +495,10 @@ function amountTableHtml(months) {
     const t = bills.reduce((sum, b) => sum + (paidAmount(b, m) || 0), 0);
     const missed = billsIn(m).filter(b => statusOf(b, m).key === 'missed').length;
     if (!t && m === thisMonth()) return '<td class="wait">아직</td>';
-    return `<td>$${Math.round(t).toLocaleString('en-US')}${missed ? `<small>${missed}개 빠짐</small>` : ''}</td>`;
+    return `<td>${Math.round(t).toLocaleString('en-US')}${missed ? `<small>${missed}개 빠짐</small>` : ''}</td>`;
   };
   const foot = `<tr class="total"><th scope="row">합계</th>${months.map(totalCell).join('')}</tr>`;
-  return `<div class="table-wrap"><table class="amounts${months.length > 6 ? ' y12' : ''}"><caption class="sr-only">달별 나간 금액</caption>
+  return `<div class="table-wrap"><table class="amounts"><caption class="sr-only">달별 나간 금액</caption>
     <thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
 }
 
@@ -580,7 +580,14 @@ function screenHistory() {
   if (activeBills().length && months.length > 1) {
     const sp = (n, t) => `<button type="button" data-span="${n}" aria-pressed="${span === n}">${t}</button>`;
     html += groupSwitchHtml() + '<h2>달별 금액</h2>'
-      + `<div class="seg" role="group" aria-label="기간">${sp(6, '6개월 보기')}${sp(12, '1년 보기')}</div>` + amountTableHtml(months);
+      + `<div class="seg" role="group" aria-label="기간">${sp(6, '6개월 보기')}${sp(12, '1년 보기')}</div>`;
+    // 옆으로 밀지 않게, 칸마다 $ 는 빼고 머리에 한 번(대표 12-17 "빈틈없이, 두 페이지 안에"): 표 하나에 여섯 달까지, 1년은 여섯 달씩 위아래 두 표
+    if (months.length <= 6) html += amountTableHtml(months);
+    else {
+      const a = months.slice(0, months.length - 6), b = months.slice(-6);
+      const cap = ms => `<h3 class="half">${shortMonth(ms[0])}${ms.length > 1 ? ` ~ ${shortMonth(ms[ms.length - 1])}` : ''}</h3>`;
+      html += cap(a) + amountTableHtml(a) + cap(b) + amountTableHtml(b);
+    }
     html += `<p class="hint">지난달보다 ${Math.round(L.CHANGE_PCT * 100)}% 넘게, $${L.CHANGE_USD} 넘게 달라진 금액은 노란 칸이에요.
       잘못 나간 건 아닌지 청구서와 맞춰 보세요. 회색 "—"는 낼 차례가 아닌 달이에요. ${shortMonth(now)} 합계는 아직 안 나간 항목을 빼고 셌어요.</p>`;
   }
