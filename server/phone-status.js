@@ -14,6 +14,14 @@ const HOW = { card: '카드라 PC 앱에서 명세서 보고 눌러 주세요', 
  * copy: { bills, accounts, payments, graceDays }  txs: 앱 모양 거래(mask 포함)  today: 'YYYY-MM-DD'
  * 돌려주는 것: { month, today, items: [{ name, vendor, group, key, label, detail }], later: [{ name, next }], counts }
  */
+// 안 나감 카드에 붙일 가장 흔한 이유 한 줄(자세한 목록은 PC 앱 확인 화면의 REASONS) — 서연 12-17
+const WHY = {
+  auto: '자동이체가 풀렸거나 잔액이 모자랐을 수 있어요',
+  card: '카드가 바뀌었거나 기한이 지났을 수 있어요',
+  check: '받는 곳이 수표를 아직 은행에 안 넣었을 수 있어요',
+  manual: '직접 내는 항목이에요 — 아직 안 내셨을 수 있어요',
+};
+
 function build(copy, txs, today) {
   const ym = today.slice(0, 7);
   const grace = Number(copy.graceDays ?? 3);
@@ -44,7 +52,7 @@ function build(copy, txs, today) {
     }
     const how = HOW[b.method] && today >= L.addDays(due, -7) ? ` · ${HOW[b.method]}` : '';
     if (today <= deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정${how}` };
-    return { ...base, key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(due)} 예정이었어요${how}` };
+    return { ...base, key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(due)} 예정이었어요${how}`, reason: WHY[b.method] || WHY.auto };
   });
   const order = { missed: 0, pick: 1, wait: 2, paid: 3 };
   items.sort((x, y) => order[x.key] - order[y.key]);

@@ -69,3 +69,12 @@ test('안 나간 것이 맨 위, 아직·나감은 접혀 있다', () => {
   const calm = render({ ...st, items: st.items.filter(i => i.key !== 'missed'), counts: { ...st.counts, missed: 0 } });
   assert.match(calm, /늦은 것 없어요/);
 });
+
+test('안 나감 카드에 이유 한 줄, 시각은 오전·오후로', () => {
+  const st = { ...build(copy, txs, '2026-12-16'), bankOk: true, at: '2026-12-17T14:00:00Z', bankAt: '2026-12-17T14:00:00Z' };
+  assert.ok(st.items.find(i => i.key === 'missed').reason);
+  const html = render(st);
+  assert.match(html, /왜\? /);
+  assert.match(html, /(오전|오후) \d+시/);
+  assert.ok(!/\b[AP]M\b/.test(html));
+});

@@ -4,7 +4,12 @@
  * 금액·계좌번호는 결과 파일에 처음부터 없다. 스크립트 없이 서버에서 그린다.
  */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const when = iso => { try { return new Date(iso).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' }); } catch { return ''; } };
+// '12월 17일 오전 9시' — Node 의 ko-KR 은 'AM 9:00' 으로 나와 직접 만든다(서연 12-17)
+const when = iso => {
+  const d = new Date(iso); if (isNaN(d)) return '';
+  const h = d.getHours(), m = d.getMinutes();
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`;
+};
 
 const STYLE = `:root { --bg:#fff; --surface:#f5f6f8; --text:#1b1d21; --muted:#5f6670; --accent:#2f6fde; --ok:#1e6b3a; --bad:#a1261b; --warn:#8a5a00; color-scheme: light dark; font-size:18px; }
 @media (prefers-color-scheme: dark) { :root { --bg:#121316; --surface:#1c1e22; --text:#eceef2; --muted:#a3a9b3; --accent:#5b8ff0; --ok:#8fd6a4; --bad:#ff9b8f; --warn:#f0c674; } }
@@ -19,6 +24,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .calm { border:2px solid var(--ok); border-radius:14px; padding:16px; margin:0 0 20px; } .calm .big { color:var(--ok); } .alert p:last-of-type, .calm p:last-child { margin-bottom:8px; }
 .big { font-size:1.35rem; font-weight:800; margin:0 0 6px; }
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
+.why { display:block; margin-top:4px; font-size:.95rem; }
 .box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }`;
 
 function page(title, body) {
@@ -34,7 +40,7 @@ function render(st) {
   }
   const [y, m] = st.month.split('-');
   const c = st.counts;
-  const row = i => `<li class="k-${esc(i.key)}"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span></div><span class="badge">${esc(i.label)}</span></li>`;
+  const row = i => `<li class="k-${esc(i.key)}"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span>${i.reason ? `<span class="why">왜? ${esc(i.reason)}</span>` : ''}</div><span class="badge">${esc(i.label)}</span></li>`;
   const of = k => st.items.filter(i => i.key === k);
   let h = `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
