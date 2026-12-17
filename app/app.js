@@ -21,17 +21,27 @@ const REASONS = {
 
 /* ---------- 저장 ---------- */
 
+// 가정 나누기(대표 12-17: "아버님 가정에 관한 모든 것은 상위 레벨을 하나 만들어 분리") — 항목·계좌는 가정 하나에 속한다
+const defaultHomes = () => [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }];
+function withHomes(d) {
+  if (!Array.isArray(d.homes) || !d.homes.length) d.homes = defaultHomes();
+  if (!d.homes.some(h => h.id === d.home)) d.home = d.homes[0].id;
+  for (const x of [...d.accounts, ...d.bills]) if (!x.home) x.home = 'me';
+  return d;
+}
+
 function emptyData() {
-  return { version: 1, sample: false, graceDays: 3, groupBy: 'kind', familyNote: '', familyName: '', accounts: [], bills: [], payments: [], todos: [] };
+  return { version: 1, sample: false, graceDays: 3, groupBy: 'kind', familyNote: '', familyName: '', accounts: [], bills: [], payments: [], todos: [],
+    homes: defaultHomes(), home: 'me' };
 }
 
 function load() {
   try {
     const raw = localStorage.getItem(STORE_KEY);
     // 예전 판 샘플이 남아 있으면 새 샘플로 바꾼다 (실제 자료는 건드리지 않는다)
-    if (raw) { const d = JSON.parse(raw); if (!(d.sample && d.sampleVersion !== SAMPLE_VERSION)) return Object.assign(emptyData(), d); }
+    if (raw) { const d = JSON.parse(raw); if (!(d.sample && d.sampleVersion !== SAMPLE_VERSION)) return withHomes(Object.assign(emptyData(), d)); }
   } catch (e) { /* 읽지 못하면 샘플로 시작 */ }
-  return sampleData();
+  return withHomes(sampleData());
 }
 
 function save() {
@@ -123,7 +133,10 @@ function outOfRange(bill, amount) {
 
 const accountOf = id => db.accounts.find(a => a.id === id);
 const accountText = a => a ? `${a.name}${a.last4 ? ` (끝 ${a.last4})` : ''}` : '계좌 미지정';
-const activeBills = () => db.bills.filter(b => b.active !== false);
+const inHome = x => (x.home || 'me') === db.home;
+const homeAccounts = () => db.accounts.filter(inHome);
+const homeName = () => db.homes.find(h => h.id === db.home)?.name || '';
+const activeBills = () => db.bills.filter(b => b.active !== false && inHome(b));
 // 등록한 달(since) 이전은 기록 대상이 아니다 — '안 나감'으로 세지 않는다
 // 석 달마다·해마다 항목은 낼 달에만 그 달 목록에 든다
 const billsIn = ym => activeBills().filter(b => (!b.since || b.since <= ym) && L.isDueMonth(b, ym));
@@ -144,7 +157,7 @@ function groupBills(bills) {
       .map(g => ({ title: g.label, key: g.key, items: bills.filter(b => L.kindGroup(b.kind).key === g.key).sort(byDue) }))
       .filter(g => g.items.length);
   }
-  const groups = db.accounts.map(a => ({
+  const groups = homeAccounts().map(a => ({
     title: `${accountText(a)}${a.bank ? ` · ${a.bank}` : ''}`, items: bills.filter(b => b.accountId === a.id).sort(byDue) }));
   const orphan = bills.filter(b => !accountOf(b.accountId));
   if (orphan.length) groups.push({ title: '계좌 미지정', items: orphan.sort(byDue) });
@@ -169,11 +182,24 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const view = document.getElementById('view');
 const titleEl = document.getElementById('title');
 
+function homeSwitchHtml() {
+  if (!db.homes || db.homes.length < 2) return '';
+  const b = h => `<button type="button" data-home="${esc(h.id)}" aria-pressed="${db.home === h.id}">${esc(h.name)}</button>`;
+  return `<div class="seg home-switch" role="group" aria-label="어느 집">${db.homes.map(b).join('')}</div>`;
+}
+
 function render(title, html, tab) {
+  const listScreen = !/^#\/(check|bill)\//.test(location.hash);  // 항목 하나를 보는 화면엔 안 둔다
+  if (listScreen) html = homeSwitchHtml() + html;
   titleEl.textContent = title;
   document.title = `${title} — 공과금 확인`;
   view.innerHTML = html;
   document.querySelectorAll('.tabs a').forEach(a => a.classList.toggle('on', a.dataset.tab === tab));
+  view.querySelectorAll('[data-home]').forEach(btn => btn.onclick = () => {
+    if (db.home === btn.dataset.home) return;
+    db.home = btn.dataset.home; save();
+    if (location.hash.startsWith('#/month/')) go('#/'); else route();
+  });
   window.scrollTo(0, 0);
   view.focus({ preventScroll: true });
 }
@@ -361,11 +387,11 @@ function screenCheck(billId, ym) {
 
 function screenBill(id) {
   const isNew = id === 'new';
-  const b = isNew ? { vendor: '', kind: '전기', accountId: db.accounts[0]?.id || '', dueDay: 1, amountMin: '', amountMax: '', method: 'auto' }
+  const b = isNew ? { vendor: '', kind: '전기', accountId: homeAccounts()[0]?.id || '', home: db.home, dueDay: 1, amountMin: '', amountMax: '', method: 'auto' }
                   : db.bills.find(x => x.id === id);
   if (!b) return go('#/');
-  if (!db.accounts.length) {
-    return render('항목 등록', '<p>먼저 계좌를 하나 등록해 주세요.</p><a class="btn" href="#/settings">계좌 등록하러 가기</a>', 'home');
+  if (!homeAccounts().length) {
+    return render('항목 등록', `<p>${esc(homeName())}에 계좌가 아직 없어요. 먼저 계좌를 하나 등록해 주세요.</p>`+ '<a class="btn" href="#/settings">계좌 등록하러 가기</a>', 'home');
   }
   const cad = b.every ? 'w2' : b.months?.length === 4 ? 'q' : b.months?.length === 1 ? 'y' : 'm';
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`;
@@ -377,7 +403,7 @@ function screenBill(id) {
     <label for="lb">화면에 보일 이름 (선택)</label>
     <input id="lb" value="${esc(b.label || '')}" placeholder="비우면 종류 이름 (예: 엄마 휴대폰)" autocomplete="off">
     <label for="ac">어느 계좌에서 나가나요?</label>
-    <select id="ac">${db.accounts.map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
+    <select id="ac">${homeAccounts().map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
     <label for="cad">얼마마다 나가나요?</label>
     <select id="cad">${Object.entries(CADENCE_OPTS).map(([k, t]) => opt(k, t, cad)).join('')}</select>
     <div id="w-mo"><label for="mo">${cad === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?'}</label>
@@ -512,8 +538,8 @@ function screenHistory() {
 
 function screenSettings() {
   let html = sampleBanner();
-  html += '<h2>계좌</h2><p class="hint">계좌번호 전체는 넣지 마세요. 끝 4자리만 있으면 충분해요.</p><ul class="list-plain">';
-  for (const a of db.accounts) {
+  html += `<h2>계좌 — ${esc(homeName())}</h2>` + '<p class="hint">계좌번호 전체는 넣지 마세요. 끝 4자리만 있으면 충분해요.</p><ul class="list-plain">';
+  for (const a of homeAccounts()) {
     const n = activeBills().filter(b => b.accountId === a.id).length;
     html += `<li><b>${esc(accountText(a))}</b> ${a.bank ? `· ${esc(a.bank)}` : ''}<br><span class="muted small">항목 ${n}개</span>
       ${n === 0 ? ` <button class="btn danger small-btn" data-del="${a.id}">지우기</button>` : ''}</li>`;
@@ -525,6 +551,10 @@ function screenSettings() {
     <button class="btn ghost" type="submit">+ 계좌 추가</button></form>
 
     ${bankSettingsHtml()}
+
+    <h2>집 이름</h2><p class="hint">맨 위에서 고르는 이름이에요.</p>
+    <form id="fh">${db.homes.map((h, i) => `<label for="hn${i}">${i + 1}번째 집</label><input id="hn${i}" required value="${esc(h.name)}">`).join('')}
+    <button class="btn ghost" type="submit">집 이름 저장</button></form>
 
     <h2>가족 한마디</h2><p class="hint">첫 화면 맨 위에 보여요. 자녀가 직접 써 주세요.</p>
     <form id="fn"><label for="nt">한마디</label>
@@ -556,7 +586,7 @@ function screenSettings() {
   const $ = id => document.getElementById(id);
   $('fa').onsubmit = e => {
     e.preventDefault();
-    db.accounts.push({ id: uid(), name: $('an').value.trim(), bank: $('ab').value.trim(), last4: $('a4').value.trim() });
+    db.accounts.push({ id: uid(), home: db.home, name: $('an').value.trim(), bank: $('ab').value.trim(), last4: $('a4').value.trim() });
     save(); screenSettings();
   };
   view.querySelectorAll('[data-del]').forEach(btn => btn.onclick = () => {
@@ -570,6 +600,7 @@ function screenSettings() {
   if ($('link')) $('link').onclick = () => connect($('link'), () => openPlaidLink());
   bindRelink(screenSettings);
   if ($('sbx')) $('sbx').onclick = () => connect($('sbx'), () => api('/api/sandbox-connect', {}));
+  $('fh').onsubmit = e => { e.preventDefault(); db.homes.forEach((h, i) => { h.name = $(`hn${i}`).value.trim() || h.name; }); save(); screenSettings(); };
   $('fn').onsubmit = e => { e.preventDefault(); db.familyNote = $('nt').value.trim(); db.familyName = $('nm').value.trim(); save(); alert('저장했어요.'); };
   $('ft').onsubmit = e => { e.preventDefault(); (db.todos ||= []).push($('td').value.trim()); save(); screenSettings(); };
   bindTodos(screenSettings);
@@ -586,12 +617,12 @@ function screenSettings() {
       const data = JSON.parse(await file.text());
       if (!Array.isArray(data.bills) || !Array.isArray(data.accounts) || !Array.isArray(data.payments)) throw new Error('형식');
       if (!confirm('지금 자료를 백업 파일 내용으로 바꿀까요?')) return;
-      db = Object.assign(emptyData(), data); save(); go('#/');
+      db = withHomes(Object.assign(emptyData(), data)); save(); go('#/');
     } catch (e) { alert('이 파일은 불러올 수 없어요. 이 앱에서 저장한 백업 파일인지 확인해 주세요.'); }
   };
   if ($('clear')) $('clear').onclick = () => {
     if (!confirm('샘플 자료를 모두 지울까요?')) return;
-    db = emptyData(); save(); screenSettings();
+    db = withHomes(emptyData()); save(); screenSettings();
   };
 }
 

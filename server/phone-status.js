@@ -25,6 +25,7 @@ const WHY = {
 function build(copy, txs, today) {
   const ym = today.slice(0, 7);
   const grace = Number(copy.graceDays ?? 3);
+  const homeOf = b => (copy.homes || []).find(h => h.id === (b.home || 'me'))?.name || '';
   const last4Of = id => (copy.accounts || []).find(a => a.id === id)?.last4 || '';
   const active = (copy.bills || []).filter(b => b.active !== false && (!b.since || b.since <= ym));
   const bills = active.filter(b => L.isDueMonth(b, ym));
@@ -42,7 +43,7 @@ function build(copy, txs, today) {
     const dates = L.dueDates(b, ym);
     const n = b.every ? dates.length : 1, k = Math.min(pays.length, n);
     const frac = n > 1 ? ` (${k}/${n})` : '';
-    const base = { name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label };
+    const base = { name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b) };
     if (k >= n) return { ...base, key: 'paid', label: '✓ 나감', detail: `${dayLabel(pays[pays.length - 1].paidDate)} 나감${n > 1 ? ` (${n}번 모두)` : ''}` };
     const due = b.every ? dates[k] : L.dueDate(b, ym);
     const wait = b.method === 'check' ? Math.max(grace, L.CHECK_WAIT_DAYS) : grace;
@@ -58,9 +59,9 @@ function build(copy, txs, today) {
   items.sort((x, y) => order[x.key] - order[y.key]);
 
   const later = active.filter(b => b.months?.length && !L.isDueMonth(b, ym))
-    .map(b => ({ name: billName(b), vendor: b.vendor || '', next: L.nextDueMonth(b, ym) }))
+    .map(b => ({ name: billName(b), vendor: b.vendor || '', home: homeOf(b), next: L.nextDueMonth(b, ym) }))
     .sort((x, y) => x.next.localeCompare(y.next))
-    .map(x => ({ name: x.name, vendor: x.vendor, next: `${x.next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${Number(x.next.slice(5))}월` }));
+    .map(x => ({ name: x.name, vendor: x.vendor, home: x.home, next: `${x.next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${Number(x.next.slice(5))}월` }));
   const counts = { paid: 0, pick: 0, wait: 0, missed: 0 };
   for (const i of items) counts[i.key]++;
   return { month: ym, today, items, later, counts };
@@ -73,7 +74,8 @@ function slimCopy(db) {
   return {
     graceDays: Number(db.graceDays ?? 3),
     bills: db.bills.slice(0, 200).map(b => pick(b, ['id', 'vendor', 'label', 'kind', 'method', 'dueDay', 'every', 'anchor', 'months',
-      'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'active'])),
+      'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'active', 'home'])),
+    homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name'])),
     accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4'])),
     payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId'])),
   };

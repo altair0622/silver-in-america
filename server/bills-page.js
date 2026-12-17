@@ -24,6 +24,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .calm { border:2px solid var(--ok); border-radius:14px; padding:16px; margin:0 0 20px; } .calm .big { color:var(--ok); } .alert p:last-of-type, .calm p:last-child { margin-bottom:8px; }
 .big { font-size:1.35rem; font-weight:800; margin:0 0 6px; }
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
+.home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
 .why { display:block; margin-top:4px; font-size:.95rem; }
 .box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }`;
 
@@ -40,7 +41,10 @@ function render(st) {
   }
   const [y, m] = st.month.split('-');
   const c = st.counts;
-  const row = i => `<li class="k-${esc(i.key)}"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span>${i.reason ? `<span class="why">왜? ${esc(i.reason)}</span>` : ''}</div><span class="badge">${esc(i.label)}</span></li>`;
+  // 집이 둘 이상 섞여 있으면 카드마다 어느 집인지 작게(대표 12-17 가정 나누기)
+  const many = new Set([...st.items, ...(st.later || [])].map(i => i.home || '')).size > 1;
+  const tag = i => many && i.home ? `<span class="home">${esc(i.home)}</span>` : '';
+  const row = i => `<li class="k-${esc(i.key)}"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span>${i.reason ? `<span class="why">왜? ${esc(i.reason)}</span>` : ''}</div><span class="badge">${esc(i.label)}</span></li>`;
   const of = k => st.items.filter(i => i.key === k);
   let h = `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
@@ -57,7 +61,7 @@ function render(st) {
   }
   if (!st.items.length) h += '<p class="muted">이번 달에 낼 항목이 없어요.</p>';
   if (st.later?.length) {
-    h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div><b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
+    h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
   }
   h += `<div class="box muted" style="margin-top:24px"><p>보기만 하는 페이지예요. 고치는 건 PC 앱에서 해요.</p>
 <p>결과 만든 때: ${esc(when(st.at))} · 은행 자료 받은 때: ${esc(st.bankAt ? when(st.bankAt) : '모름')}</p><p>PC가 매일 오전 9시에 새로 만들어요. PC가 꺼져 있으면 이 페이지도 안 열려요.</p></div>`;

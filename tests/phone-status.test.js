@@ -78,3 +78,13 @@ test('안 나감 카드에 이유 한 줄, 시각은 오전·오후로', () => {
   assert.match(html, /(오전|오후) \d+시/);
   assert.ok(!/\b[AP]M\b/.test(html));
 });
+
+test('집이 둘 이상이면 카드마다 집 이름, 하나면 안 붙인다', () => {
+  const two = { ...copy, homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
+    bills: copy.bills.map((b, i) => ({ ...b, home: i % 2 ? 'dad' : 'me' })) };
+  const html = render({ ...build(two, txs, '2026-12-16'), bankOk: true, at: '2026-12-17T14:00:00Z' });
+  assert.match(html, /class="home">아버님 댁</);
+  const one = render({ ...build({ ...two, bills: two.bills.map(b => ({ ...b, home: 'me' })) }, txs, '2026-12-16'), bankOk: true, at: '2026-12-17T14:00:00Z' });
+  assert.ok(!one.includes('class="home"'));
+  assert.deepEqual(slimCopy(two).homes, two.homes);
+});

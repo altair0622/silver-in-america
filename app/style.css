@@ -210,3 +210,6 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .amounts.y12 thead th:first-child, .amounts.y12 tbody th, .amounts.y12 tfoot th { width: 15%; }
 
 .big-q { font-size: 1.35rem; line-height: 1.5; margin: 0 0 8px; }
+
+.home-switch { margin: 0 0 16px; }
+.home-switch button { font-size: 1.1rem; font-weight: 700; }
