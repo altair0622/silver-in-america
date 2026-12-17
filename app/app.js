@@ -502,6 +502,38 @@ function amountTableHtml(months) {
     <thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
 }
 
+// 앞으로 1년, 달마다 나갈 돈을 막대로 — 큰돈(HOA·재산세 같은 가끔 돈)이 어느 달에 몰리는지 한눈에(서연 12-07 제안, 대표 12-17 "너무 좋아")
+// 금액은 항목에 적어 둔 '많을 때'(없으면 '보통') 기준 예상값. 금액을 안 적은 항목은 막대에 안 들어가고 이름만 센다.
+function yearBarsHtml() {
+  const now = thisMonth();
+  const months = Array.from({ length: 12 }, (_, i) => addMonths(now, i));
+  const est = b => { const v = Number(b.amountMax || b.amountMin); return v > 0 ? v : null; };
+  const rows = months.map(ym => {
+    let usual = 0, big = 0; const bigNames = [], noAmt = [];
+    for (const b of activeBills().filter(x => L.isDueMonth(x, ym))) {
+      const n = L.dueDates(b, ym).length || 1, v = est(b);
+      if (v == null) { noAmt.push(billName(b)); continue; }
+      if (occasional(b)) { big += v * n; bigNames.push(billName(b)); } else usual += v * n;
+    }
+    return { ym, usual, big, bigNames, noAmt };
+  });
+  const max = Math.max(1, ...rows.map(r => r.usual + r.big));
+  const pct = v => `${Math.max(v > 0 ? 1.5 : 0, (v / max) * 100).toFixed(1)}%`;
+  const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
+  let h = '<h2>앞으로 1년, 달마다 나갈 돈</h2>'
+    + '<p class="hint">항목에 적은 금액으로 셈한 예상이에요. <span class="key usual"></span> 매달 나가는 돈 <span class="key big"></span> 가끔 나가는 큰돈</p><ul class="ybars">';
+  for (const r of rows) {
+    h += `<li${r.big ? ' class="has-big"' : ''}><span class="ym">${r.ym.slice(0, 4) > now.slice(0, 4) ? '내년 ' : ''}${shortMonth(r.ym)}</span>
+      <span class="track" aria-hidden="true"><i class="usual" style="width:${pct(r.usual)}"></i><i class="big" style="width:${r.big ? pct(r.big) : '0%'}"></i></span>
+      <b class="sum">${whole(r.usual + r.big)}</b>
+      ${r.bigNames.length ? `<span class="names">큰돈: ${esc(r.bigNames.join(', '))}</span>` : ''}</li>`;
+  }
+  h += '</ul>';
+  const unknown = [...new Set(rows.flatMap(r => r.noAmt))];
+  if (unknown.length) h += `<p class="hint">금액을 안 적어서 막대에 안 넣은 항목: ${esc(unknown.join(', '))}</p>`;
+  return h;
+}
+
 function screenHistory() {
   const now = thisMonth();
   // 이번 달까지 최근 여섯 달을 나란히 (대표 12-02). 폰에서는 옆으로 밀어 보고, 항목 이름 칸은 고정.
@@ -511,7 +543,7 @@ function screenHistory() {
   const list = [];
   for (let ym = addMonths(now, -1); ym >= firstMonth(); ym = addMonths(ym, -1)) list.push(ym);
 
-  let html = '';
+  let html = activeBills().length ? yearBarsHtml() : '';
   if (activeBills().length && months.length > 1) {
     const sp = (n, t) => `<button type="button" data-span="${n}" aria-pressed="${span === n}">${t}</button>`;
     html += groupSwitchHtml() + '<h2>달별 금액</h2>'
