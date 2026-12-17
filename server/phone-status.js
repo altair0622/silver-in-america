@@ -1,6 +1,7 @@
 'use strict';
 /*
- * 폰에서 보는 '이번 달 결과 한 장' — 공과금 이름과 나감/아직/안 나감만. 금액·계좌번호·거래 이름은 넣지 않는다.
+ * 폰에서 보는 '이번 달 결과 한 장' — 공과금 이름과 나감/아직/안 나감, 그리고 앞으로 1년 예상 금액(묶음별 합계).
+ * 계좌번호·거래 이름은 넣지 않는다. 금액은 1년 보기에만(Tailscale 안에서만 열리는 페이지라 괜찮음 — 지안 12-17).
  * 앱 목록(bills-copy.json, PC Chrome 앱이 보내 준 것) + 은행 거래로 계산한다. 앱 화면(app/app.js statusOf)과 같은 규칙.
  * 은행 서버(server.js)와 하루 확인(daily.js)이 만들고, 폰 알림 서버(push-server.js)는 이 결과 파일만 읽어 보여 준다.
  */
@@ -26,6 +27,7 @@ function build(copy, txs, today) {
   const ym = today.slice(0, 7);
   const grace = Number(copy.graceDays ?? 3);
   const homeOf = b => (copy.homes || []).find(h => h.id === (b.home || 'me'))?.name || '';
+  const homeId = b => b.home || 'me';
   const last4Of = id => (copy.accounts || []).find(a => a.id === id)?.last4 || '';
   const active = (copy.bills || []).filter(b => b.active !== false && (!b.since || b.since <= ym));
   const bills = active.filter(b => L.isDueMonth(b, ym));
@@ -43,7 +45,7 @@ function build(copy, txs, today) {
     const dates = L.dueDates(b, ym);
     const n = b.every ? dates.length : 1, k = Math.min(pays.length, n);
     const frac = n > 1 ? ` (${k}/${n})` : '';
-    const base = { name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b) };
+    const base = { name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b), homeId: homeId(b) };
     if (k >= n) return { ...base, key: 'paid', label: '✓ 나감', detail: `${dayLabel(pays[pays.length - 1].paidDate)} 나감${n > 1 ? ` (${n}번 모두)` : ''}` };
     const due = b.every ? dates[k] : L.dueDate(b, ym);
     const wait = b.method === 'check' ? Math.max(grace, L.CHECK_WAIT_DAYS) : grace;
@@ -59,15 +61,26 @@ function build(copy, txs, today) {
   items.sort((x, y) => order[x.key] - order[y.key]);
 
   const later = active.filter(b => b.months?.length && !L.isDueMonth(b, ym))
-    .map(b => ({ name: billName(b), vendor: b.vendor || '', home: homeOf(b), next: L.nextDueMonth(b, ym) }))
+    .map(b => ({ name: billName(b), vendor: b.vendor || '', home: homeOf(b), homeId: homeId(b), next: L.nextDueMonth(b, ym) }))
     .sort((x, y) => x.next.localeCompare(y.next))
-    .map(x => ({ name: x.name, vendor: x.vendor, home: x.home, next: `${x.next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${Number(x.next.slice(5))}월` }));
+    .map(x => ({ name: x.name, vendor: x.vendor, home: x.home, homeId: x.homeId, next: `${x.next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${Number(x.next.slice(5))}월` }));
   const counts = { paid: 0, pick: 0, wait: 0, missed: 0 };
   for (const i of items) counts[i.key]++;
-  return { month: ym, today, items, later, counts };
+  // 집마다 앞으로 1년(PC 앱 '앞으로 1년'과 같은 계산 — logic.js yearPlan). 폰에는 묶음별 합계와 큰돈 이름만
+  const homes = (copy.homes || []).length ? copy.homes.map(h => ({ id: h.id, name: h.name })) : [{ id: 'me', name: '우리 집' }];
+  const years = {};
+  for (const h of homes) {
+    const plan = L.yearPlan((copy.bills || []).filter(b => b.active !== false && homeId(b) === h.id), copy.payments, ym);
+    years[h.id] = {
+      avg: Math.round(plan.avg),
+      rows: plan.rows.map(r => ({ ym: r.ym, g: Object.fromEntries(Object.entries(r.groups).map(([k, v]) => [k, Math.round(v)])), t: Math.round(Object.values(r.groups).reduce((s, v) => s + v, 0)), bigNames: r.big.map(x => billName(x.b)) })),
+      noAmt: plan.noAmt.map(billName),
+    };
+  }
+  return { month: ym, today, items, later, counts, homes, years };
 }
 
-// 앱이 보낸 목록에서 폰 결과에 필요한 것만 남긴다(금액·메모·가족 한마디는 버린다)
+// 앱이 보낸 목록에서 폰 결과에 필요한 것만 남긴다(메모·가족 한마디는 버린다. 나간 금액은 1년 예상에만 쓴다)
 function slimCopy(db) {
   const pick = (o, keys) => Object.fromEntries(keys.filter(k => o[k] !== undefined).map(k => [k, o[k]]));
   if (!db || !Array.isArray(db.bills) || db.sample) throw new Error('목록이 아니에요');
@@ -77,7 +90,7 @@ function slimCopy(db) {
       'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'active', 'home'])),
     homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name'])),
     accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4'])),
-    payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId'])),
+    payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId', 'amount'])),
   };
 }
 

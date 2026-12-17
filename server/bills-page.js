@@ -1,7 +1,8 @@
 'use strict';
 /*
  * 폰 결과 페이지(/bills) — phone-status.json(server/phone-status.js 가 만든 것)을 큰 글씨 HTML 한 장으로.
- * 금액·계좌번호는 결과 파일에 처음부터 없다. 스크립트 없이 서버에서 그린다.
+ * 계좌번호·거래 이름은 결과 파일에 처음부터 없다. 금액은 '앞으로 1년'에만(Tailscale 안에서만 열림 — 지안 12-17).
+ * 스크립트 없이 서버에서 그린다(보기만 하는 페이지). 고르기는 주소 뒤 ?home=…&y=…&m=… 링크로.
  */
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 // '12월 17일 오전 9시' — Node 의 ko-KR 은 'AM 9:00' 으로 나와 직접 만든다(서연 12-17)
@@ -26,7 +27,25 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
 .why { display:block; margin-top:4px; font-size:.95rem; }
-.box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }`;
+.box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }
+.seg { display:flex; gap:0; border:2px solid var(--accent); border-radius:12px; overflow:hidden; margin:0 0 14px; }
+.seg a { flex:1; text-align:center; padding:12px 6px; font-weight:700; text-decoration:none; color:var(--accent); }
+.seg a.on { background:var(--accent); color:var(--bg); }
+.lead { font-size:1.1rem; font-weight:700; }
+.ycols { display:grid; grid-template-columns:repeat(12, minmax(0, 1fr)); gap:2px; border-bottom:2px solid var(--muted); }
+.ycol { display:flex; flex-direction:column; align-items:stretch; min-width:0; text-decoration:none; color:inherit; border-radius:4px; }
+.ycol.on { outline:2px solid var(--accent); background:var(--surface); }
+.ybar-area { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
+.ylab { display:flex; flex-direction:column; align-items:center; font-size:.72rem; line-height:1.15; margin-bottom:3px; white-space:nowrap; }
+.yname { writing-mode:vertical-rl; text-orientation:mixed; font-weight:600; margin-bottom:3px; max-height:120px; overflow:hidden; }
+.yb { display:block; width:78%; border-radius:4px 4px 0 0; background:var(--yc); }
+.ystack { display:flex; flex-direction:column-reverse; width:78%; } .ystack .yb { width:100%; border-radius:0; border-top:2px solid var(--bg); } .ystack .yb:last-child { border-radius:4px 4px 0 0; }
+.ym { text-align:center; font-weight:700; font-size:.9rem; padding-top:2px; line-height:1.15; white-space:nowrap; } .ym small { display:block; font-size:.7rem; font-weight:600; color:var(--muted); }
+:root { --y-home:#257de0; --y-loan:#00b894; --y-bills:#6a4ce2; --y-big:#f47230; }
+@media (prefers-color-scheme: dark) { :root { --y-home:#338ced; --y-loan:#00a888; --y-bills:#9887ef; --y-big:#e76624; } }
+.yg-home { --yc:var(--y-home); } .yg-loan { --yc:var(--y-loan); } .yg-bills { --yc:var(--y-bills); } .yg-big { --yc:var(--y-big); }
+.ylegend { display:flex; flex-wrap:wrap; gap:6px 14px; } .ylegend i, .ydetail i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:4px; }
+.ydetail { background:var(--surface); border-radius:10px; padding:10px 12px; margin:12px 0; line-height:1.7; } .ydetail span { white-space:nowrap; margin-right:10px; }`;
 
 function page(title, body) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,19 +53,78 @@ function page(title, body) {
 <body><main>${body}</main></body></html>`;
 }
 
-function render(st) {
+const GROUPS = [['home', '집'], ['loan', '대출·카드'], ['bills', '공과금·기타'], ['big', '가끔 큰돈']];
+const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
+const short = n => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
+const mLabel = (ym, first) => `<small>${ym.endsWith('-01') && ym !== first ? ym.slice(0, 4) : '&nbsp;'}</small>${Number(ym.slice(5))}`;
+
+// 앞으로 1년 — PC 앱 '지난 기록' 맨 위와 같은 그림(큰돈만 / 전부 보기). 막대를 누르면(링크) 그 달 묶음별 금액
+function yearHtml(yr, link, view, pickM) {
+  if (!yr || !yr.rows?.length) return '';
+  if (!yr.rows.some(r => Object.values(r.g).some(v => v > 0)) && !yr.noAmt?.length) return '<h2 id="year">앞으로 1년</h2><p class="muted">이 집에는 아직 항목이 없어요. PC 앱에서 넣으면 여기에도 보여요.</p>';
+  const H = 200, rows = yr.rows, first = rows[0].ym;
+  let h = `<h2 id="year">앞으로 1년</h2><div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>`;
+  if (view === 'big') {
+    h += `<p class="lead">매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span></p>`;
+    const max = Math.max(1, ...rows.map(r => r.g.big));
+    if (!rows.some(r => r.g.big)) return h + '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>';
+    h += '<p class="muted">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ycols">';
+    for (const r of rows) {
+      h += `<div class="ycol"><div class="ybar-area" style="height:${H + 130}px">`;
+      if (r.g.big) h += `<span class="ylab"><span class="yname">${r.bigNames.map(n => esc(String(n).split(/\s+/)[0])).join(' · ')}</span><b>${short(r.g.big)}</b></span><i class="yb yg-big" style="height:${Math.max(4, Math.round(r.g.big / max * H))}px"></i>`;
+      h += `</div><span class="ym">${mLabel(r.ym, first)}</span></div>`;
+    }
+    h += '</div>';
+  } else {
+    const tots = rows.map(r => r.t ?? GROUPS.reduce((t, [k]) => t + (r.g[k] || 0), 0)); // 합계는 반올림 전 값으로(PC 앱과 같은 숫자)
+    const max = Math.max(1, ...tots), top = tots.indexOf(Math.max(...tots));
+    const used = GROUPS.filter(([k]) => rows.some(r => r.g[k] > 0));
+    h += `<p class="lead">매달 약 ${whole(yr.avg)} · 가장 많은 달 ${Number(rows[top].ym.slice(5))}월 ${whole(tots[top])}</p>`;
+    h += '<p class="ylegend">' + used.map(([k, t]) => `<span class="yg-${k}"><i></i>${t}</span>`).join('') + '</p><div class="ycols">';
+    rows.forEach((r, i) => {
+      h += `<a class="ycol${pickM === i ? ' on' : ''}" href="${link({ y: 'all', m: i })}#year" aria-label="${Number(r.ym.slice(5))}월 합계 ${whole(tots[i])}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
+      for (const [k] of GROUPS) if (r.g[k] > 0) h += `<i class="yb yg-${k}" style="height:${Math.max(3, Math.round(r.g[k] / max * H))}px"></i>`;
+      h += `</span></span><span class="ym">${mLabel(r.ym, first)}</span></a>`;
+    });
+    h += '</div>';
+    const r = rows[pickM];
+    h += r ? `<div class="ydetail"><b>${r.ym.slice(0, 4)}년 ${Number(r.ym.slice(5))}월</b> 합계 ${whole(tots[pickM])}<br>`
+      + GROUPS.filter(([k]) => r.g[k] > 0).map(([k, t]) => `<span class="yg-${k}"><i></i>${t} ${whole(r.g[k])}</span>`).join(' ')
+      + (r.bigNames.length ? `<br><span class="muted">큰돈: ${esc(r.bigNames.join(', '))}</span>` : '') + '</div>'
+      : '<div class="ydetail muted">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
+  }
+  h += '<p class="muted" style="font-size:.9rem;margin-top:8px">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
+  if (yr.noAmt?.length) h += `<p class="muted" style="font-size:.9rem">금액을 안 적어서 막대에 안 넣은 항목: ${esc(yr.noAmt.join(', '))}</p>`;
+  return h;
+}
+
+// q: 주소 뒤 고르기(URLSearchParams 또는 {}) — home(집), y(big/all), m(전부 보기에서 고른 달 0~11)
+function render(st, q) {
+  const get = k => (q && typeof q.get === 'function' ? q.get(k) : q?.[k]) ?? null;
   if (!st) {
     return page('이번 달 공과금', `<h1>이번 달 공과금</h1><p>아직 결과가 없어요.</p>
 <p class="muted">PC의 Chrome에서 공과금 앱(은행 기능 켜진 것)을 한 번 열면 다음부터 여기에 보여요.</p><p><a href="./">← 알림 페이지</a></p>`);
   }
+  // (위 st 가 없을 때는 고르기도 없다)
   const [y, m] = st.month.split('-');
-  const c = st.counts;
+  // 우리 집 / 아버님 댁 고르기(대표 12-17 — PC 앱 맨 위와 같은 것). 옛 결과 파일(homes 없음)은 전부 한 번에
+  const homes = Array.isArray(st.homes) ? st.homes : [];
+  const home = homes.find(x => x.id === get('home'))?.id || homes[0]?.id || null;
+  const view = get('y') === 'all' ? 'all' : 'big';
+  const pickM = /^([0-9]|1[01])$/.test(get('m') || '') ? Number(get('m')) : null;
+  const link = over => { const p = { home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
+  const mine = i => !home || !i.homeId || i.homeId === home;
+  st = { ...st, items: st.items.filter(mine), later: (st.later || []).filter(mine) };
+  const c = { paid: 0, pick: 0, wait: 0, missed: 0 };
+  for (const i of st.items) c[i.key]++;
   // 집이 둘 이상 섞여 있으면 카드마다 어느 집인지 작게(대표 12-17 가정 나누기)
-  const many = new Set([...st.items, ...(st.later || [])].map(i => i.home || '')).size > 1;
+  const many = !home && new Set([...st.items, ...(st.later || [])].map(i => i.home || '')).size > 1;
   const tag = i => many && i.home ? `<span class="home">${esc(i.home)}</span>` : '';
   const row = i => `<li class="k-${esc(i.key)}"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}<span class="d">${esc(i.detail)}</span>${i.reason ? `<span class="why">왜? ${esc(i.reason)}</span>` : ''}</div><span class="badge">${esc(i.label)}</span></li>`;
   const of = k => st.items.filter(i => i.key === k);
-  let h = `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
+  let h = '';
+  if (homes.length > 1) h += '<div class="seg">' + homes.map(x => `<a class="${x.id === home ? 'on' : ''}" href="${link({ home: x.id, m: null })}">${esc(x.name)}</a>`).join('') + '</div>';
+  h += `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
   // 제일 중요한 것: 나갔어야 하는데 안 나간 것 (12-16 대표)
   if (c.missed) {
@@ -63,7 +141,8 @@ function render(st) {
   if (st.later?.length) {
     h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
   }
-  h += `<div class="box muted" style="margin-top:24px"><p>보기만 하는 페이지예요. 고치는 건 PC 앱에서 해요.</p>
+  h += yearHtml(home ? st.years?.[home] : null, link, view, pickM);
+  h += `<div class="box muted" style="margin-top:24px"><p>보기만 하는 페이지예요. 고치는 건 PC 앱에서 해요. 목록은 PC 앱을 열 때 새로 보내져요.</p>
 <p>결과 만든 때: ${esc(when(st.at))} · 은행 자료 받은 때: ${esc(st.bankAt ? when(st.bankAt) : '모름')}</p><p>PC가 매일 오전 9시에 새로 만들어요. PC가 꺼져 있으면 이 페이지도 안 열려요.</p></div>`;
   h += '<p style="margin-top:16px"><a href="./">← 알림 페이지</a></p>';
   return page('이번 달 공과금', h);

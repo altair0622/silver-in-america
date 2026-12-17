@@ -191,7 +191,46 @@
     return { diff, pct, flag: Math.abs(pct) >= CHANGE_PCT && Math.abs(diff) >= CHANGE_USD };
   }
 
-  const api = { pad, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  /*
+   * 앞으로 12달, 달마다 나갈 돈(PC 앱 '앞으로 1년'과 폰 페이지가 같이 쓴다).
+   * 예상 금액: 최근 실제로 나간 세 번의 가운데 값 → 없으면 적어 둔 범위의 가운데 → 적어 둔 금액.
+   * (12-17 대표 '의심스럽다': '많을 때' 값을 쓰니 한 번 크게 나간 적 있는 항목이 매달 그만큼으로 세어져 합계가 부풀었음)
+   * 돌려주는 것: { rows: [{ ym, parts: [{ b, v, big }], usual, big, bigSum, groups: { home, loan, bills, big } }], avg, noAmt: [bill] }
+   */
+  const YEAR_GROUPS = [
+    { key: 'home', label: '집' }, { key: 'loan', label: '대출·카드' }, { key: 'bills', label: '공과금·기타' }, { key: 'big', label: '가끔 큰돈' },
+  ];
+  function yearGroupOf(part) {
+    if (part.big) return 'big';
+    const g = kindGroup(part.b.kind).key;
+    return g === 'home' || g === 'loan' ? g : 'bills';
+  }
+  function yearPlan(bills, payments, now) {
+    const est = b => {
+      const paid = (payments || []).filter(p => p.billId === b.id && p.amount != null && Number(p.amount) > 0)
+        .sort((x, y) => String(x.paidDate).localeCompare(String(y.paidDate))).slice(-3).map(p => Number(p.amount)).sort((x, y) => x - y);
+      if (paid.length) return paid[Math.floor((paid.length - 1) / 2)];
+      const lo = Number(b.amountMin), hi = Number(b.amountMax);
+      const v = lo > 0 && hi > 0 ? (lo + hi) / 2 : lo > 0 ? lo : hi;
+      return v > 0 ? v : null;
+    };
+    const noAmt = new Set();
+    const rows = Array.from({ length: 12 }, (_, i) => addMonths(now, i)).map(ym => {
+      const parts = [];
+      for (const b of bills.filter(x => isDueMonth(x, ym))) {
+        const v = est(b);
+        if (v == null) { noAmt.add(b); continue; }
+        parts.push({ b, v: v * (dueDates(b, ym).length || 1), big: Boolean(b.months?.length) });
+      }
+      const groups = { home: 0, loan: 0, bills: 0, big: 0 };
+      for (const p of parts) groups[yearGroupOf(p)] += p.v;
+      const big = parts.filter(x => x.big);
+      return { ym, parts, usual: parts.filter(x => !x.big).reduce((t, x) => t + x.v, 0), big, bigSum: groups.big, groups };
+    });
+    return { rows, avg: rows.reduce((t, r) => t + r.usual, 0) / rows.length, noAmt: [...noAmt] };
+  }
+
+  const api = { pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, candidates, matchMonth, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;

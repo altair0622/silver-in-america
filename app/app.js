@@ -508,28 +508,10 @@ function amountTableHtml(months) {
 let yearDetail = []; // 전부 보기: 달마다 묶음별 금액(막대를 누르면 보여 줌)
 function yearBarsHtml() {
   const now = thisMonth();
-  const months = Array.from({ length: 12 }, (_, i) => addMonths(now, i));
-  // 예상 금액: 최근 실제로 나간 세 번의 가운데 값(한 번 튄 금액에 안 끌려가게) → 없으면 적어 둔 범위의 가운데 → 보통 금액
-  // (12-17 대표 '의심스럽다': '많을 때' 값을 쓰니 한 번 크게 나간 적 있는 항목이 매달 그만큼으로 세어져 합계가 크게 부풀었음)
-  const est = b => {
-    const paid = db.payments.filter(p => p.billId === b.id && p.amount != null && Number(p.amount) > 0).sort((x, y) => x.paidDate.localeCompare(y.paidDate)).slice(-3).map(p => Number(p.amount)).sort((x, y) => x - y);
-    if (paid.length) return paid[Math.floor((paid.length - 1) / 2)];
-    const lo = Number(b.amountMin), hi = Number(b.amountMax);
-    const v = lo > 0 && hi > 0 ? (lo + hi) / 2 : lo > 0 ? lo : hi;
-    return v > 0 ? v : null;
-  };
-  const noAmt = new Set();
-  const rows = months.map(ym => {
-    const parts = [];
-    for (const b of activeBills().filter(x => L.isDueMonth(x, ym))) {
-      const v = est(b);
-      if (v == null) { noAmt.add(billName(b)); continue; }
-      parts.push({ b, v: v * (L.dueDates(b, ym).length || 1), big: occasional(b) });
-    }
-    const usual = parts.filter(x => !x.big).reduce((t, x) => t + x.v, 0);
-    const big = parts.filter(x => x.big);
-    return { ym, parts, usual, big, bigSum: big.reduce((t, x) => t + x.v, 0) };
-  });
+  // 계산은 logic.js yearPlan(폰 페이지와 같은 숫자)
+  const plan = L.yearPlan(activeBills(), db.payments, now);
+  const rows = plan.rows;
+  const noAmt = new Set(plan.noAmt.map(billName));
   const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
   // 12달이 폰 폭에 다 들어가게(대표 12-17 '스크롤 없이'): 달은 숫자만, 해가 바뀌는 1월에만 해를 위에 작게
   const mLabel = ym => `<small>${ym.endsWith('-01') && ym !== now ? ym.slice(0, 4) : '&nbsp;'}</small>${Number(ym.slice(5))}`;
@@ -558,17 +540,12 @@ function yearBarsHtml() {
   } else {
     // 묶음 넷만, 아래부터 쌓는 순서(대표 12-17 "색 바꾸고 디자인 다시" — 항목별 얇은 조각 대신 묶음 덩어리).
     // 색은 dataviz 검사(validate_palette) 통과한 한 벌: 파랑·청록·보라 + 가끔 큰돈만 주황.
-    const GROUPS = [
-      { key: 'home', label: '집', test: x => !x.big && L.kindGroup(x.b.kind).key === 'home' },
-      { key: 'loan', label: '대출·차', test: x => !x.big && L.kindGroup(x.b.kind).key === 'loan' },
-      { key: 'bills', label: '공과금·기타', test: x => !x.big && !['home', 'loan'].includes(L.kindGroup(x.b.kind).key) },
-      { key: 'big', label: '가끔 큰돈', test: x => x.big },
-    ];
-    const sums = rows.map(r => GROUPS.map(g => r.parts.filter(g.test).reduce((t, x) => t + x.v, 0)));
+    const GROUPS = L.YEAR_GROUPS;
+    const sums = rows.map(r => GROUPS.map(g => r.groups[g.key]));
     const tots = sums.map(a => a.reduce((t, v) => t + v, 0));
     const max = Math.max(1, ...tots);
     const top = tots.indexOf(Math.max(...tots));
-    const avg = rows.reduce((t, r) => t + r.usual, 0) / rows.length;
+    const avg = plan.avg;
     const used = GROUPS.filter((_, gi) => sums.some(a => a[gi] > 0));
     h += `<p class="lead">매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}</p>`;
     h += '<p class="ylegend">' + used.map(g => `<span class="yg-${g.key}"><i></i>${esc(g.label)}</span>`).join('') + '</p>';

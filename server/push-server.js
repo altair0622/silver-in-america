@@ -69,7 +69,7 @@ function createServer() {
       if (req.method === 'GET' && where === '/bills') {
         let st = null;
         try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
-        return send(200, Buffer.from(BillsPage.render(st)), 'text/html; charset=utf-8');
+        return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams)), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);
       if (req.method !== 'POST' || !['/subscribe', '/test', '/state', '/ack'].includes(where)) return send(404, { error: 'not found' });

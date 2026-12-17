@@ -38,19 +38,22 @@ test('나감·아직·안 나감·수표 확인·가끔 돈을 가른다', () =>
   assert.deepEqual(r.counts, { paid: 2, pick: 1, wait: 1, missed: 1 });
 });
 
-test('결과에는 금액·계좌·거래 이름이 없다', () => {
+test('결과에는 계좌·거래 이름이 없고, 금액은 1년 보기에만 있다', () => {
   const r = build(copy, txs, '2026-12-16');
-  const json = JSON.stringify(r);
+  const { years, ...rest } = r;
+  const json = JSON.stringify(rest);
+  for (const bad of ['1111', 'Check #', 'GEORGIA POWER BILL', 'acc1', '"p1"']) assert.ok(!JSON.stringify(years).includes(bad), bad);
   for (const bad of ['131', '1050', '1000', '1111', 'Check #', 'GEORGIA POWER BILL', '$', 'acc1', 'p1']) assert.ok(!json.includes(bad), bad);
   // 화면 글자(색 코드 같은 CSS 는 빼고)
-  const text = render({ ...r, at: '2026-12-16T14:00:00Z', bankOk: true }).replace(/<style>[\s\S]*<\/style>/, '');
+  const text = render({ ...r, at: '2026-12-16T14:00:00Z', bankOk: true }).replace(/<style>[\s\S]*<\/style>/, '').split('id="year"')[0];
   for (const bad of ['131', '1050', '1111', 'Check #', 'GEORGIA POWER BILL', '$']) assert.ok(!text.includes(bad), bad);
 });
 
 test('앱 목록은 필요한 것만 남기고, 샘플은 받지 않는다', () => {
   const s = slimCopy({ ...copy, familyNote: '비밀 메모', bills: [{ ...copy.bills[0], memo: '메모' }], payments: [{ billId: 'pw', month: '2026-12', paidDate: '2026-12-05', amount: 131, note: 'GEORGIA', txId: 'p1' }] });
   assert.ok(!JSON.stringify(s).includes('메모'));
-  assert.equal(s.payments[0].amount, undefined);
+  assert.equal(s.payments[0].amount, 131); // 1년 예상에 씀
+  assert.equal(s.payments[0].note, undefined);
   assert.throws(() => slimCopy({ ...copy, sample: true }));
 });
 
@@ -79,12 +82,30 @@ test('안 나감 카드에 이유 한 줄, 시각은 오전·오후로', () => {
   assert.ok(!/\b[AP]M\b/.test(html));
 });
 
-test('집이 둘 이상이면 카드마다 집 이름, 하나면 안 붙인다', () => {
+test('집이 둘 이상이면 맨 위에서 고르고, 카드에는 집 이름을 안 붙인다', () => {
   const two = { ...copy, homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
     bills: copy.bills.map((b, i) => ({ ...b, home: i % 2 ? 'dad' : 'me' })) };
   const html = render({ ...build(two, txs, '2026-12-16'), bankOk: true, at: '2026-12-17T14:00:00Z' });
-  assert.match(html, /class="home">아버님 댁</);
+  assert.match(html, />아버님 댁<\/a>/);
+  assert.ok(!html.includes('class="home"'));
   const one = render({ ...build({ ...two, bills: two.bills.map(b => ({ ...b, home: 'me' })) }, txs, '2026-12-16'), bankOk: true, at: '2026-12-17T14:00:00Z' });
   assert.ok(!one.includes('class="home"'));
   assert.deepEqual(slimCopy(two).homes, two.homes);
+});
+
+test('폰에도 집 고르기와 앞으로 1년(큰돈만 / 전부 보기)', () => {
+  const two = { ...copy, homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
+    bills: [...copy.bills, { id: 'd1', vendor: 'Dad Power', kind: '전기', method: 'auto', dueDay: 3, home: 'dad', amountMin: 80 }] };
+  const st = { ...build(two, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
+  assert.equal(st.years.me.rows.length, 12);
+  assert.equal(st.years.me.rows[0].g.big, 1000);           // 12월 HOA(가끔 큰돈)
+  assert.equal(st.years.dad.rows[0].g.bills, 80);
+  const me = render(st, new URLSearchParams(''));
+  assert.match(me, /class="on" href="\?home=me/);         // 처음엔 첫 집
+  assert.ok(!me.includes('Dad Power') && me.includes('City Water'));
+  assert.match(me, /매달 약 \$/);
+  const dad = render(st, new URLSearchParams('home=dad&y=all&m=0'));
+  assert.ok(dad.includes('Dad Power') && !dad.includes('City Water'));
+  assert.match(dad, /2026년 12월<\/b> 합계 \$80/);
+  assert.ok(!render(st, new URLSearchParams('home=<x>&m=99')).includes('<x>'));
 });
