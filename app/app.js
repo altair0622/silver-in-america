@@ -186,6 +186,9 @@ const sampleBanner = () => db.sample ? '<p class="sample-banner">지금은 연�
 
 /* ---------- 화면 1: 한 달 한눈에 ---------- */
 
+const autoChecked = new Set();   // 이 창에서 이미 은행과 맞춰 본 달
+const autoMsg = {};
+
 function screenMonth(ym) {
   const isNow = ym === thisMonth();
   const bills = billsIn(ym);
@@ -206,9 +209,10 @@ function screenMonth(ym) {
   if (counts.missed) html += '<p class="lead bad">빨간 항목을 눌러 이유를 보세요.</p>';
   else if (bills.length && counts.wait === 0) html += '<p class="lead ok">이번 달 모두 나갔어요.</p>';
   if (isNow) html += relinkHtml() + todosHtml();
-  if (bankReady() && counts.paid < bills.length) {
-    html += '<button class="btn" id="bankcheck">은행에서 확인하기</button><p id="bankmsg" class="hint" aria-live="polite"></p>';
-  }
+  // 은행 확인은 버튼 없이 화면을 열 때 저절로(대표 12-17: "9시에 가져오면 그냥 업데이트하면 되잖아")
+  const autoNow = bankReady() && !db.sample && counts.paid < bills.length && !autoChecked.has(ym);
+  if (autoNow) html += '<p id="bankmsg" class="hint" aria-live="polite">은행 거래를 맞춰 보는 중…</p>';
+  else if (autoMsg[ym]) html += `<p id="bankmsg" class="hint" aria-live="polite">${esc(autoMsg[ym])}</p>`;
   if (bills.length) html += groupSwitchHtml();
 
   for (const g of groupBills(bills)) {
@@ -245,21 +249,13 @@ function screenMonth(ym) {
   bindRelink(() => screenMonth(ym));
   bindTodos(() => screenMonth(ym));
 
-  const bc = document.getElementById('bankcheck');
-  if (bc) bc.onclick = async () => {
-    bc.disabled = true; bc.textContent = '은행에서 가져오는 중…';
-    try {
-      const marked = await autoCheck(ym);
-      screenMonth(ym);
-      if (needsRelink() && !marked.length) return;   // 위의 '다시 연결' 안내가 이유를 말해 준다
-      document.getElementById('bankmsg') && (document.getElementById('bankmsg').textContent = marked.length
-        ? `${marked.join(', ')} — 은행 거래를 찾아 "나감"으로 표시했어요. 맞는지 한 번 봐 주세요.`
-        : '새로 찾은 출금이 없어요. 항목을 눌러 은행 거래 목록에서 직접 고를 수도 있어요.');
-    } catch (e) {
-      bc.disabled = false; bc.textContent = '은행에서 확인하기';
-      document.getElementById('bankmsg').textContent = `가져오지 못했어요: ${e.message}`;
-    }
-  };
+  if (autoNow) {
+    autoChecked.add(ym);
+    autoCheck(ym).then(marked => {
+      autoMsg[ym] = marked.length ? `은행에서 찾아 "나감"으로 표시했어요: ${marked.join(', ')}` : '';
+    }).catch(e => { autoMsg[ym] = `은행 거래를 가져오지 못했어요: ${e.message}`; })
+      .then(() => { if (location.hash === '' || location.hash === '#/' || location.hash === `#/month/${ym}`) screenMonth(ym); });
+  }
 }
 
 // 확인할 것: 아직 무엇인지 몰라 목록에 안 넣은 출금 등 — 가족이 알아보고 '알아봤어요'로 지운다(대표 12-02)
@@ -336,11 +332,20 @@ function screenCheck(billId, ym) {
     cands.innerHTML = list.map(t => `<button class="bill" data-tx="${esc(t.id)}">
       <div class="who"><b>${esc(t.name)}</b><span>${dayLabel(t.date)} · $${t.amount.toFixed(2)}${t.mask ? ` · 끝 ${esc(t.mask)}` : ''}${t.pending ? ' · 처리 중' : ''}</span></div>
       ${isChk ? '<span class="badge s-later">수표</span>' : nameMatches(b, t) ? '<span class="badge s-paid">이름 비슷</span>' : ''}</button>`).join('')
-      + `<p class="hint">${isChk ? '보내신 수표 번호·금액이 맞으면 눌러 주세요. 그 날짜·금액으로 "나감" 처리돼요.' : '맞는 거래를 누르면 그 날짜·금액으로 "나감" 처리돼요.'}</p>`;
+      + `<p class="hint">${isChk ? '보내신 수표 번호·금액이 맞으면 눌러 주세요. 한 번 더 물어본 뒤 "나감" 처리돼요.' : '맞는 거래를 누르면 한 번 더 물어본 뒤 "나감" 처리돼요.'}</p>`;
+    // 누르면 바로 확정하지 않고 한 번 묻는다(대표 12-17: 보려고 눌렀는데 나감 처리됨)
     cands.querySelectorAll('[data-tx]').forEach(btn => btn.onclick = () => {
       const t = list.find(x => x.id === btn.dataset.tx);
-      db.payments.push({ billId: b.id, month: ym, paidDate: t.date, amount: t.amount, txId: t.id, note: `은행 거래: ${t.name}` });
-      save(); go(ym === thisMonth() ? '#/' : `#/month/${ym}`);
+      const no = (t.name.match(/#\s*(\d+)/) || [])[1];
+      cands.innerHTML = `<div class="card"><p class="big-q">${isChk && no ? `수표 <b>#${esc(no)}</b>` : `<b>${esc(t.name)}</b>`}<br>${dayLabel(t.date)} · <b>$${t.amount.toFixed(2)}</b></p>
+        <p>이 ${isChk ? '수표' : '거래'}로 "나감" 처리할까요?</p>
+        ${isChk ? `<p class="hint">확실하지 않으면 은행 앱에서 이 수표${no ? `(#${esc(no)})` : ''}를 눌러 사진을 보세요. 받는 곳 이름이 보여요. 수표책 기록의 번호와 맞춰 봐도 돼요.</p>` : ''}
+        <button class="btn" id="yes">네, 맞아요</button><button class="btn ghost" id="no">아니요, 다시 볼래요</button></div>`;
+      document.getElementById('yes').onclick = () => {
+        db.payments.push({ billId: b.id, month: ym, paidDate: t.date, amount: t.amount, txId: t.id, note: `은행 거래: ${t.name}` });
+        save(); go(ym === thisMonth() ? '#/' : `#/month/${ym}`);
+      };
+      document.getElementById('no').onclick = () => screenCheck(billId, ym);
     });
   }).catch(e => { cands.textContent = `은행 거래를 불러오지 못했어요: ${e.message}`; });
 

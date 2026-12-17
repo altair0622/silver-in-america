@@ -14,7 +14,7 @@
 
 ## 은행 연동 (Plaid, 이 컴퓨터에서만)
 
-`server/server.js` 가 Plaid 를 통해 은행 거래내역을 가져오고, 앱의 "🏦 은행에서 확인하기" 버튼이
+`server/server.js` 가 Plaid 를 통해 은행 거래내역을 가져오고, 앱이 이번 달 화면을 열 때 저절로(12-17부터, 버튼 없음)
 업체명·계좌 끝 4자리·예정일 범위가 맞는 출금을 찾아 "나감"으로 표시한다. 못 찾으면 항목 화면에서 후보 거래를 골라 체크할 수 있다.
 
 1. https://dashboard.plaid.com 가입 → Developers → Keys 에서 client_id 와 sandbox secret 확인

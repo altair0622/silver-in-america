@@ -208,3 +208,5 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .amounts tfoot td small { display: block; font-size: .75rem; color: var(--bad); }
 .amounts.y12 { min-width: 1000px; }
 .amounts.y12 thead th:first-child, .amounts.y12 tbody th, .amounts.y12 tfoot th { width: 15%; }
+
+.big-q { font-size: 1.35rem; line-height: 1.5; margin: 0 0 8px; }
