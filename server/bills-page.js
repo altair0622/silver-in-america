@@ -58,7 +58,7 @@ body { padding-bottom:84px; }
 
 function page(title, body) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>${esc(title)}</title><link rel="icon" href="icon-192.png"><style>${STYLE}</style></head>
+<meta name="robots" content="noindex"><title>${esc(title)}</title><link rel="icon" href="icon-192.png"><link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><meta name="theme-color" content="#1f5e4b"><style>${STYLE}</style></head>
 <body><main>${body}</main></body></html>`;
 }
 

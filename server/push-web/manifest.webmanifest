@@ -3,7 +3,7 @@
   "short_name": "공과금 알림",
   "lang": "ko",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./bills",
   "scope": "./",
   "display": "standalone",
   "background_color": "#ffffff",
