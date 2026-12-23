@@ -82,7 +82,33 @@ function findUnusual(txs, opts = {}) {
   return out;
 }
 
-// 알림 글: 금액·계좌·가게 이름 없이 건수만
-const messageFor = n => ({ title: '공과금 확인', body: `평소와 다른 출금이 ${n}건 있어요` });
+/*
+ * 은행 계좌 → 집 이름. 앱 계좌(끝 4자리·집)와 은행 계좌(끝 4자리)를 끝 4자리로 잇는다.
+ * copy: 앱이 보낸 목록(bills-copy.json — homes, accounts[{last4, home}]), bankAccounts: {은행계좌id: {mask}}
+ * 끝 4자리가 겹치거나 없으면 그 계좌는 집을 모르는 것으로 둔다(엉뚱한 집으로 알리지 않게).
+ */
+function accountHomes(copy, bankAccounts) {
+  const homes = (copy && copy.homes) || [];
+  if (homes.length < 2) return {};
+  const name = id => homes.find(h => h.id === (id || 'me'))?.name || '';
+  const by4 = {};
+  for (const a of (copy.accounts || [])) if (a.last4) (by4[a.last4] = by4[a.last4] || new Set()).add(name(a.home));
+  const out = {};
+  for (const [id, a] of Object.entries(bankAccounts || {})) {
+    const s = by4[a && a.mask];
+    if (s && s.size === 1 && [...s][0]) out[id] = [...s][0];
+  }
+  return out;
+}
 
-module.exports = { DEFAULTS, payeeKey, ownTransferIds, findUnusual, messageFor };
+// 알림 글: 금액·계좌·가게 이름 없이 건수만. byHome({집 이름: 건수})이 있으면 집마다 건수를 붙인다.
+function messageFor(n, byHome) {
+  const parts = Object.entries(byHome || {}).filter(([h, c]) => h && c);
+  const known = parts.reduce((s, [, c]) => s + c, 0);
+  if (!parts.length) return { title: '공과금 확인', body: `평소와 다른 출금이 ${n}건 있어요` };
+  const rest = n - known;
+  const where = parts.map(([h, c]) => `${h} ${c}건`).concat(rest > 0 ? [`다른 통장 ${rest}건`] : []).join(' · ');
+  return { title: '공과금 확인', body: `평소와 다른 출금이 ${n}건 있어요 (${where})` };
+}
+
+module.exports = { DEFAULTS, payeeKey, ownTransferIds, findUnusual, accountHomes, messageFor };

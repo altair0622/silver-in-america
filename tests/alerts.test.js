@@ -43,3 +43,16 @@ test('자기 통장끼리 옮긴 돈과 아직 확정 안 된 거래는 뺀다',
 test('알림 글에는 건수만 있다', () => {
   assert.equal(A.messageFor(2).body, '평소와 다른 출금이 2건 있어요');
 });
+
+test('집이 둘 이상이면 끝 4자리로 은행 계좌의 집을 찾는다', () => {
+  const copy = { homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
+    accounts: [{ id: 'x', last4: '1111' }, { id: 'y', last4: '2222', home: 'dad' }, { id: 'z', last4: '3333', home: 'me' }, { id: 'w', last4: '3333', home: 'dad' }] };
+  const bank = { b1: { mask: '1111' }, b2: { mask: '2222' }, b3: { mask: '3333' }, b4: { mask: '9999' } };
+  assert.deepEqual(A.accountHomes(copy, bank), { b1: '우리 집', b2: '아버님 댁' }); // 겹치는 3333·모르는 9999 는 뺀다
+  assert.deepEqual(A.accountHomes({ ...copy, homes: [copy.homes[0]] }, bank), {}); // 집이 하나면 붙이지 않는다
+});
+test('알림 글에 집마다 건수만 붙는다', () => {
+  assert.equal(A.messageFor(3, { '아버님 댁': 2 }).body, '평소와 다른 출금이 3건 있어요 (아버님 댁 2건 · 다른 통장 1건)');
+  assert.equal(A.messageFor(2, { '우리 집': 1, '아버님 댁': 1 }).body, '평소와 다른 출금이 2건 있어요 (우리 집 1건 · 아버님 댁 1건)');
+  assert.equal(A.messageFor(2, {}).body, '평소와 다른 출금이 2건 있어요');
+});

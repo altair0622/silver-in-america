@@ -47,7 +47,11 @@ async function runDaily(d) {
     const seen = new Set(state.checked);
     const hits = A.findUnusual(txs, { ownNames: state.ownNames })
       .filter(h => !seen.has(h.id) && Date.parse(d.today) - Date.parse(h.date) <= OLD_DAYS * DAY);
-    const done = hits.length ? await push(A.messageFor(hits.length), `평소와 다른 출금 ${hits.length}건`) : true;
+    // 집이 둘 이상이면 어느 집 통장인지 건수만 붙인다(금액·가게·계좌는 여전히 안 씀)
+    const homeOf = d.accountHomes ? d.accountHomes() : {}, acct = new Map(txs.map(t => [t.id, t.accountId]));
+    const byHome = {};
+    for (const h of hits) { const n = homeOf[acct.get(h.id)]; if (n) byHome[n] = (byHome[n] || 0) + 1; }
+    const done = hits.length ? await push(A.messageFor(hits.length, byHome), `평소와 다른 출금 ${hits.length}건`) : true;
     if (hits.length && done) alerted = hits.length;
     // 알림을 못 보냈으면 그 거래는 '안 본 것'으로 남겨 다음에 다시 보낸다
     const keep = new Set(done ? [] : hits.map(h => h.id));
@@ -97,7 +101,9 @@ async function main() {
     };
     const r = await runDaily({
       state: read(), today: status.date, sync, bankUpdates: bank.lastUpdates,
-      transactions: () => Object.values(bank.readStore().tx), phones: () => phone.readStore().subs.length,
+      transactions: () => Object.values(bank.readStore().tx),
+      accountHomes: () => { try { return A.accountHomes(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
+      phones: () => phone.readStore().subs.length,
       send: async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
       save: s => put('alerts.json', JSON.stringify(s)), log,
     });

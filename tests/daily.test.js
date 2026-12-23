@@ -71,3 +71,8 @@ test('기록에 금액·받는 곳이 남지 않는다', async () => {
   const r = await runDaily(w);
   assert.ok(!/900|NEW MAN|ZELLE/i.test(w.logs.join() + JSON.stringify(r.status)));
 });
+test('집을 아는 통장이면 알림에 집 이름과 건수를 붙인다', async () => {
+  const w = world({ list: [...base, odd], accountHomes: () => ({ a: '아버님 댁' }) });
+  await runDaily(w);
+  assert.deepEqual(w.sent, ['평소와 다른 출금이 1건 있어요 (아버님 댁 1건)']);
+});

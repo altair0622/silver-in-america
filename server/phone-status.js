@@ -120,7 +120,7 @@ function slimCopy(db) {
     bills: db.bills.slice(0, 200).map(b => pick(b, ['id', 'vendor', 'label', 'kind', 'method', 'dueDay', 'every', 'anchor', 'months',
       'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'active', 'home'])),
     homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name'])),
-    accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4'])),
+    accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4', 'home'])),
     payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId', 'amount'])),
   };
 }
