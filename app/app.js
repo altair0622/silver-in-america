@@ -94,6 +94,8 @@ function statusOf(bill, ym) {
   const now = today();
   // 카드·수표는 은행 통장으로 바로 확인되지 않아 직접 눌러야 한다 — 예정일 무렵에 한마디 알려 준다
   const how = bill.method === 'card' ? ' · 카드 명세서에서 보고 눌러 주세요' : bill.method === 'check' ? ' · 수표가 은행에서 빠져나가면 눌러서 골라 주세요' : '';
+  // 등록한 날보다 앞선 예정일은 앱이 모른다 — 빨강 대신 '확인해 주세요'(서연 12-24: 첫 항목이 바로 빨강이면 포기)
+  if (bill.addedOn && due < bill.addedOn) return { key: 'wait', label: '○ 확인', detail: `${dayLabel(due)} 예정 · 등록하기 전이라 몰라요 — 나갔으면 눌러서 표시해 주세요${how}` };
   if (now < addDays(due, -7)) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
   if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정${how}` };
   if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요${how}` };
@@ -116,7 +118,7 @@ function statusOfRepeat(bill, ym) {
   const now = today();
   const frac = n > 1 ? ` (${k}/${n})` : '';
   const days = [...pays.slice(0, k).map(p => `${dayLabel(p.paidDate)} 나감`), ...dates.slice(k).map(d => `${dayLabel(d)} 예정`)].join(' · ');
-  if (now <= deadline) return { key: 'wait', label: `○ 아직${frac}`, detail: days };
+  if (now <= deadline || (bill.addedOn && next < bill.addedOn)) return { key: 'wait', label: `○ 아직${frac}`, detail: days };
   return { key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(next)} 예정이었어요 · ${days}` };
 }
 
@@ -447,7 +449,7 @@ function screenBill(id) {
     if (c === 'w2') { b.every = 14; b.anchor = val('an2') || today(); b.dueDay = Number(b.anchor.slice(8)); }
     if (c === 'q') b.months = [0, 3, 6, 9].map(n => ((mo - 1 + n) % 12) + 1).sort((x, y) => x - y);
     if (c === 'y') b.months = [mo];
-    if (isNew) { b.id = uid(); b.active = true; b.since = thisMonth(); db.bills.push(b); }
+    if (isNew) { b.id = uid(); b.active = true; b.since = thisMonth(); b.addedOn = today(); db.bills.push(b); }
     save(); go('#/');
   };
   const del = document.getElementById('del');

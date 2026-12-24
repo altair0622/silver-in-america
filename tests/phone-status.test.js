@@ -125,3 +125,12 @@ test('폰에도 아래 탭 셋 — 지난 기록 금액표, 설정은 보기만'
   assert.match(list, /매월 5일 · 자동이체/);
   for (const bad of ['<form', '<input', '<button', '<script', '1111']) assert.ok(!(now + hist + list).includes(bad), bad);
 });
+test('등록하기 전 예정일은 빨강이 아니라 확인으로 (첫 항목이 바로 빨강이면 포기 — 서연 12-24)', () => {
+  const c = { graceDays: 3, accounts: [], bills: [{ id: 'nw', vendor: 'New Power', kind: '전기', method: 'auto', dueDay: 1, addedOn: '2026-12-20' }], payments: [] };
+  const it = build(c, [], '2026-12-24').items[0];
+  assert.equal(it.key, 'wait');
+  assert.match(it.label, /확인/);
+  const old = build({ ...c, bills: [{ ...c.bills[0], addedOn: undefined }] }, [], '2026-12-24').items[0];
+  assert.equal(old.key, 'missed'); // 날짜를 모르는 예전 항목은 그대로
+  assert.equal(slimCopy({ bills: c.bills }).bills[0].addedOn, '2026-12-20');
+});

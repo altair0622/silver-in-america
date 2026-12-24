@@ -55,6 +55,7 @@ function build(copy, txs, today) {
       return { ...base, key: 'pick', label: '? 확인', detail: '수표가 빠져나간 것 같아요 · PC 앱에서 "이 수표 맞나요?" 골라 주세요' };
     }
     const how = HOW[b.method] && today >= L.addDays(due, -7) ? ` · ${HOW[b.method]}` : '';
+    if (b.addedOn && due < b.addedOn) return { ...base, key: 'wait', label: `○ 확인${frac}`, detail: `${dayLabel(due)} 예정 · 등록하기 전이라 PC 앱에서 확인해 주세요` };
     if (today <= deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정${how}` };
     return { ...base, key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(due)} 예정이었어요${how}`, reason: WHY[b.method] || WHY.auto };
   });
@@ -118,7 +119,7 @@ function slimCopy(db) {
   return {
     graceDays: Number(db.graceDays ?? 3),
     bills: db.bills.slice(0, 200).map(b => pick(b, ['id', 'vendor', 'label', 'kind', 'method', 'dueDay', 'every', 'anchor', 'months',
-      'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'active', 'home'])),
+      'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'addedOn', 'active', 'home'])),
     homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name'])),
     accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4', 'home'])),
     payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId', 'amount'])),
