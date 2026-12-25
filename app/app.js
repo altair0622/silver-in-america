@@ -186,9 +186,20 @@ const titleEl = document.getElementById('title');
 
 function homeSwitchHtml() {
   if (!db.homes || db.homes.length < 2) return '';
+  // 처음 쓰는 사람에게 만들지 않은 "아버님 댁"이 보이지 않게(서연 12-24) — 둘째 집은 설정에서 골라 쓰기 시작하면 보인다
+  const used = h => db.accounts.some(a => (a.home || 'me') === h.id) || db.bills.some(b => (b.home || 'me') === h.id);
+  if (location.hash !== '#/settings' && db.home === db.homes[0].id && db.homes.filter(used).length < 2) return '';
   const b = h => `<button type="button" data-home="${esc(h.id)}" aria-pressed="${db.home === h.id}">${esc(h.name)}</button>`;
   return `<div class="seg home-switch" role="group" aria-label="어느 집">${db.homes.map(b).join('')}</div>`;
 }
+
+// 빈칸 경고를 한국어로(서연 12-24: 브라우저가 영어 "Please fill out this field." 를 띄움)
+document.addEventListener('invalid', e => {
+  const el = e.target, v = el.validity;
+  el.setCustomValidity(v.valueMissing ? (el.tagName === 'SELECT' ? '하나 골라 주세요' : '여기를 적어 주세요')
+    : v.patternMismatch ? '숫자 4개로 적어 주세요' : v.rangeUnderflow || v.badInput ? '0 이상의 숫자로 적어 주세요' : '');
+}, true);
+['input', 'change'].forEach(t => document.addEventListener(t, e => e.target.setCustomValidity?.(''), true));
 
 function render(title, html, tab) {
   const listScreen = !/^#\/(check|bill)\//.test(location.hash);  // 항목 하나를 보는 화면엔 안 둔다
@@ -202,6 +213,7 @@ function render(title, html, tab) {
     db.home = btn.dataset.home; save();
     if (location.hash.startsWith('#/month/')) go('#/'); else route();
   });
+  view.querySelectorAll('[data-clear-sample]').forEach(btn => btn.onclick = clearSample);
   window.scrollTo(0, 0);
   view.focus({ preventScroll: true });
 }
@@ -210,7 +222,12 @@ function familyNoteHtml() {
   if (!db.familyNote) return '';
   return `<div class="family-note">${esc(db.familyNote)}${db.familyName ? `<small>— ${esc(db.familyName)}</small>` : ''}</div>`;
 }
-const sampleBanner = () => db.sample ? '<p class="sample-banner">지금은 연습용 샘플 자료예요. 설정에서 지우고 실제 항목을 넣을 수 있어요.</p>' : '';
+const sampleBanner = () => db.sample ? `<p class="sample-banner">지금은 연습용 샘플 자료예요. 다 둘러보셨으면 지우고 실제 항목을 넣으세요.
+  <button type="button" class="btn ghost small-btn" data-clear-sample>샘플 지우고 시작하기</button></p>` : '';
+function clearSample() {
+  if (!confirm('샘플 자료를 모두 지울까요?')) return;
+  db = withHomes(emptyData()); save(); go('#/');
+}
 
 /* ---------- 화면 1: 한 달 한눈에 ---------- */
 
@@ -322,10 +339,13 @@ function screenCheck(billId, ym) {
       ${p.note ? `<p>메모: ${esc(p.note)}</p>` : ''}</div>
       <button class="btn danger" id="undo">"나감" 취소하기</button>`;
   } else {
-    const defDate = ym === thisMonth() ? today() : dueDate(b, ym);
+    // 날짜를 미리 넣지 않는다 — 그냥 누르면 안 나간 것도 '나감'이 되므로(서연 12-24). 날짜는 "12월 5일" 모양으로
+    const last = ym === thisMonth() ? Number(today().slice(8)) : daysInMonth(ym);
+    const dayOpts = Array.from({ length: last }, (_, i) => last - i)
+      .map(n => `<option value="${ym}-${String(n).padStart(2, '0')}">${Number(ym.slice(5))}월 ${n}일</option>`).join('');
     html += `<form id="f">
       <label for="d">언제 나갔나요?</label>
-      <input id="d" type="date" required value="${defDate}" min="${ym}-01" max="${ym}-${daysInMonth(ym)}">
+      <select id="d" required><option value="">날짜를 골라 주세요</option>${dayOpts}</select>
       <label for="a">얼마 나갔나요? (달러)</label>
       <input id="a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="모르면 비워 두세요" value="${esc(b.amountMin ?? '')}">
       <label for="n">메모 (선택)</label>
@@ -393,17 +413,28 @@ function screenBill(id) {
                   : db.bills.find(x => x.id === id);
   if (!b) return go('#/');
   if (!homeAccounts().length) {
-    return render('항목 등록', `<p>${esc(homeName())}에 계좌가 아직 없어요. 먼저 계좌를 하나 등록해 주세요.</p>`+ '<a class="btn" href="#/settings">계좌 등록하러 가기</a>', 'home');
+    render('항목 등록', `<p>${esc(homeName())}에 계좌가 아직 없어요. 돈이 나가는 계좌를 먼저 하나 적어 주세요. 적으면 바로 항목 등록으로 넘어가요.</p>
+      <p class="hint">계좌번호 전체는 넣지 마세요. 끝 4자리만 있으면 충분해요.</p>
+      <form id="fa"><label for="an">계좌 별칭</label><input id="an" required placeholder="예: 생활비 통장">
+      <div class="row"><div><label for="ab">은행</label><input id="ab" placeholder="예: Chase"></div>
+      <div><label for="a4">끝 4자리</label><input id="a4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234"></div></div>
+      <button class="btn" type="submit">계좌 저장하고 항목 등록</button></form>
+      <a class="btn ghost" href="#/">← 돌아가기</a>`, 'home');
+    document.getElementById('fa').onsubmit = e => {
+      e.preventDefault();
+      const v = x => document.getElementById(x).value.trim();
+      db.accounts.push({ id: uid(), home: db.home, name: v('an'), bank: v('ab'), last4: v('a4') });
+      save(); screenBill(id);
+    };
+    return;
   }
   const cad = b.every ? 'w2' : b.months?.length === 4 ? 'q' : b.months?.length === 1 ? 'y' : 'm';
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`;
   const html = `<form id="f">
+    <label for="k">무엇을 내나요?</label>
+    <select id="k">${KINDS.map(k => opt(k, k, b.kind)).join('')}</select>
     <label for="v">회사 이름 (영어 그대로)</label>
     <input id="v" required value="${esc(b.vendor)}" placeholder="예: Georgia Power" autocomplete="off">
-    <label for="k">종류</label>
-    <select id="k">${KINDS.map(k => opt(k, k, b.kind)).join('')}</select>
-    <label for="lb">화면에 보일 이름 (선택)</label>
-    <input id="lb" value="${esc(b.label || '')}" placeholder="비우면 종류 이름 (예: 엄마 휴대폰)" autocomplete="off">
     <label for="ac">어느 계좌에서 나가나요?</label>
     <select id="ac">${homeAccounts().map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
     <label for="cad">얼마마다 나가나요?</label>
@@ -413,17 +444,20 @@ function screenBill(id) {
     <div id="w-an"><label for="an2">최근에 나간 날 (여기서 2주씩 셉니다)</label>
     <input id="an2" type="date" value="${esc(b.anchor || today())}"></div>
     <div id="w-dd"><label for="dd">며칠에 나가나요?</label>
-    <select id="dd">${Array.from({ length: 31 }, (_, i) => opt(i + 1, `${i + 1}일`, b.dueDay)).join('')}</select></div>
-    <div class="row">
-      <div><label for="lo">보통 금액 ($)</label><input id="lo" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMin)}"></div>
-      <div><label for="hi">많을 때 ($)</label><input id="hi" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMax)}"></div>
-    </div>
-    <p class="hint">금액이 매달 같으면 "많을 때"는 비워 두세요.</p>
-    <label for="m">내는 방법</label>
+    <select id="dd" required>${isNew ? '<option value="" selected>날짜를 골라 주세요</option>' : ''}${Array.from({ length: 31 }, (_, i) => opt(i + 1, `${i + 1}일`, isNew ? '' : b.dueDay)).join('')}</select></div>
+    <label for="lo">보통 얼마쯤 나가나요? ($)</label>
+    <input id="lo" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMin)}" placeholder="모르면 비워 두세요">
+    <label for="m">어떻게 내나요?</label>
     <select id="m">${Object.entries(METHODS).map(([k, t]) => opt(k, t, b.method)).join('')}</select>
-    <label for="bm">은행 거래에 보이는 이름 (선택)</label>
-    <input id="bm" value="${esc(b.bankMatch || '')}" placeholder="예: GA POWER" autocomplete="off">
-    <p class="hint">은행 내역에 회사 이름이 다르게 찍히면 적어 주세요. 비우면 회사 이름으로 찾아요.</p>
+    <details class="more" ${b.amountMax || b.label || b.bankMatch ? 'open' : ''}><summary>더 적기 (안 적어도 돼요)</summary>
+      <label for="hi">달마다 금액이 다르면 — 많을 때 ($)</label>
+      <input id="hi" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMax)}">
+      <label for="lb">화면에 보일 이름</label>
+      <input id="lb" value="${esc(b.label || '')}" placeholder="비우면 종류 이름 (예: 엄마 휴대폰)" autocomplete="off">
+      <label for="bm">은행 거래에 보이는 이름</label>
+      <input id="bm" value="${esc(b.bankMatch || '')}" placeholder="예: GA POWER" autocomplete="off">
+      <p class="hint">은행 내역에 회사 이름이 다르게 찍히면 적어 주세요. 비우면 회사 이름으로 찾아요.</p>
+    </details>
     <button class="btn" type="submit">저장</button>
   </form>
   ${isNew ? '' : '<button class="btn danger" id="del">이 항목 그만 보기</button>'}
@@ -434,6 +468,7 @@ function screenBill(id) {
     document.getElementById('w-mo').hidden = !(c === 'q' || c === 'y');
     document.getElementById('w-an').hidden = c !== 'w2';
     document.getElementById('w-dd').hidden = c === 'w2';
+    document.getElementById('dd').required = c !== 'w2';
     document.querySelector('label[for="mo"]').textContent = c === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?';
   };
   document.getElementById('cad').onchange = showCad; showCad();
@@ -629,7 +664,7 @@ function screenSettings() {
 
     ${bankSettingsHtml()}
 
-    <h2>집 이름</h2><p class="hint">맨 위에서 고르는 이름이에요.</p>
+    <h2>집 이름</h2><p class="hint">맨 위에서 고르는 이름이에요. 둘째 집(예: 부모님 댁)을 챙기려면 이 화면 맨 위에서 그 집을 고르고 계좌·항목을 넣으세요. 그러면 다른 화면에도 집 고르기가 보여요.</p>
     <form id="fh">${db.homes.map((h, i) => `<label for="hn${i}">${i + 1}번째 집</label><input id="hn${i}" required value="${esc(h.name)}">`).join('')}
     <button class="btn ghost" type="submit">집 이름 저장</button></form>
 
@@ -697,10 +732,7 @@ function screenSettings() {
       db = withHomes(Object.assign(emptyData(), data)); save(); go('#/');
     } catch (e) { alert('이 파일은 불러올 수 없어요. 이 앱에서 저장한 백업 파일인지 확인해 주세요.'); }
   };
-  if ($('clear')) $('clear').onclick = () => {
-    if (!confirm('샘플 자료를 모두 지울까요?')) return;
-    db = withHomes(emptyData()); save(); screenSettings();
-  };
+  if ($('clear')) $('clear').onclick = clearSample;
 }
 
 /* ---------- 샘플 자료 (애틀랜타 근교 가정 예시) ---------- */

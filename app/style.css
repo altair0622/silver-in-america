@@ -252,3 +252,8 @@ h3.half { margin: 18px 0 0; font-size: 1rem; color: var(--muted); }
   .amounts td { padding-left: 0; padding-right: 1px; }
   .amounts td a { padding-left: 0; padding-right: 0; }
 }
+
+/* 항목 등록의 '더 적기' — 접혀 있는 고를 수 있는 칸 (서연 12-24: 꼭 적을 것만 위에) */
+details.more { margin: 16px 0 4px; border: 1px solid var(--line, #ccc); border-radius: 12px; padding: 4px 14px; }
+details.more summary { cursor: pointer; padding: 12px 0; font-weight: 700; min-height: 44px; }
+.sample-banner .small-btn { display: block; margin-top: 8px; width: 100%; }
