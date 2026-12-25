@@ -407,6 +407,15 @@ function screenCheck(billId, ym) {
 
 /* ---------- 화면 3: 항목 등록/수정 ---------- */
 
+// 2주마다의 '최근에 나간 날': 오늘을 미리 넣지 않고(그냥 저장하면 날짜가 틀어짐), 최근 5주를 "12월 10일"로 고른다
+function anchorOpts(cur) {
+  const days = Array.from({ length: 35 }, (_, i) => addDays(today(), -i));
+  if (cur && !days.includes(cur)) days.push(cur);
+  const label = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+  return (cur ? '' : '<option value="" selected>날짜를 골라 주세요</option>')
+    + days.map(d => `<option value="${d}" ${d === cur ? 'selected' : ''}>${label(d)}</option>`).join('');
+}
+
 function screenBill(id) {
   const isNew = id === 'new';
   const b = isNew ? { vendor: '', kind: '전기', accountId: homeAccounts()[0]?.id || '', home: db.home, dueDay: 1, amountMin: '', amountMax: '', method: 'auto' }
@@ -442,7 +451,7 @@ function screenBill(id) {
     <div id="w-mo"><label for="mo">${cad === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?'}</label>
     <select id="mo">${Array.from({ length: 12 }, (_, i) => opt(i + 1, `${i + 1}월`, b.months?.[0] || 1)).join('')}</select></div>
     <div id="w-an"><label for="an2">최근에 나간 날 (여기서 2주씩 셉니다)</label>
-    <input id="an2" type="date" value="${esc(b.anchor || today())}"></div>
+    <select id="an2">${anchorOpts(b.anchor)}</select></div>
     <div id="w-dd"><label for="dd">며칠에 나가나요?</label>
     <select id="dd" required>${isNew ? '<option value="" selected>날짜를 골라 주세요</option>' : ''}${Array.from({ length: 31 }, (_, i) => opt(i + 1, `${i + 1}일`, isNew ? '' : b.dueDay)).join('')}</select></div>
     <label for="lo">보통 얼마쯤 나가나요? ($)</label>
@@ -469,6 +478,7 @@ function screenBill(id) {
     document.getElementById('w-an').hidden = c !== 'w2';
     document.getElementById('w-dd').hidden = c === 'w2';
     document.getElementById('dd').required = c !== 'w2';
+    document.getElementById('an2').required = c === 'w2';
     document.querySelector('label[for="mo"]').textContent = c === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?';
   };
   document.getElementById('cad').onchange = showCad; showCad();
