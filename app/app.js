@@ -95,7 +95,7 @@ function statusOf(bill, ym) {
   // 카드·수표는 은행 통장으로 바로 확인되지 않아 직접 눌러야 한다 — 예정일 무렵에 한마디 알려 준다
   const how = bill.method === 'card' ? ' · 카드 명세서에서 보고 눌러 주세요' : bill.method === 'check' ? ' · 수표가 은행에서 빠져나가면 눌러서 골라 주세요' : '';
   // 등록한 날보다 앞선 예정일은 앱이 모른다 — 빨강 대신 '확인해 주세요'(서연 12-24: 첫 항목이 바로 빨강이면 포기)
-  if (bill.addedOn && due < bill.addedOn) return { key: 'wait', label: '○ 확인', before: true, detail: `${dayLabel(due)} 예정 · 등록하기 전이라 몰라요 — 나갔으면 눌러서 표시해 주세요${how}` };
+  if (bill.addedOn && due < bill.addedOn) return { key: 'wait', label: '○ 확인해 주세요', before: true, detail: `${dayLabel(due)} 예정 · 앱에 넣기 전 날짜` };
   if (now < addDays(due, -7)) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정` };
   if (now < due) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정${how}` };
   if (now <= deadline) return { key: 'wait', label: '○ 아직', detail: `${dayLabel(due)} 예정 · ${dayLabel(deadline)}까지 기다려 봐요${how}` };
@@ -328,7 +328,7 @@ function screenCheck(billId, ym) {
 
   // 등록하기 전 예정일 — 카드에서 본 "확인"이 여기서 무엇을 하라는 건지 알려 준다(12-25 다시 보기)
   if (s.before) {
-    html += `<div class="card"><b>등록하기 전 날짜라 앱이 아직 몰라요</b>
+    html += `<div class="card"><b>앱에 넣기 전 날짜라 나갔는지 한 번 봐 주세요</b>
       <p>은행 앱이나 명세서에서 이번 달 ${esc(b.vendor)} 출금이 있었는지 봐 주세요.</p>
       <ul><li>나갔으면 — 아래에서 나간 날을 고르고 "✓ 나갔어요"</li>
       <li>아직 안 나갔거나 모르겠으면 — 그냥 두셔도 돼요. 빨간 표시는 뜨지 않고, 다음 달부터는 저절로 챙겨요.</li></ul></div>`;
