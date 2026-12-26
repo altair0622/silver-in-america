@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다시 정리 — 고르지 않은 값 저장 안 하기 · 계정 설계 메모 (12-26)</title>
+<style>
+body{font:17px/1.6 system-ui,"Malgun Gothic",sans-serif;max-width:720px;margin:0 auto;padding:20px;color:#1d1d1f;background:#fafaf7}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.6em 0 .4em;border-left:4px solid #1f5e4b;padding-left:8px}
+.sub{color:#666;font-size:.9rem}li{margin:.2em 0}code{font-size:.85em}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}.sub{color:#aaa}}
+</style></head><body>
+<h1>다시 정리 — 고르지 않은 값은 저장 안 하기 · 계정 설계 메모</h1>
+<p class="sub">silver-in-america · 2026-12-26 새벽 · 도윤 · 태오 지시(12-25) 먼저, 그다음 5일 계획 12-26 몫</p>
+
+<h2>무엇을</h2>
+<ul>
+<li><b>태오 지시:</b> 첫 공과금 넣기에서 앱이 미리 채운 값이 사실처럼 저장되던 칸 셋(금액·종류·내는 방법)을 비웠습니다. 회사 이름을 몰라도 넣을 수 있게 했고, 저장하면 무엇이 들어갔는지 보여 줍니다. 공개 예시판 v41.</li>
+<li><b>12-26 몫:</b> 은행 연결 없는 로그인 계정의 설계 메모와 이름 후보 5개를 만들었습니다. 만들기만 했고 계정·도메인·돈은 쓰지 않았습니다. <code>plans/2026-12-26-계정-설계.md</code></li>
+</ul>
+
+<h2>실제로 어떻게 했나</h2>
+<ol>
+<li>태오 지시서(<code>_team/direction/orders/2026-12-25-silver-in-america.md</code>)를 계획보다 먼저 읽었습니다.</li>
+<li>코드에서 금액 칸, 종류·방법·계좌 선택, 회사 이름 필수, 저장 뒤 이동을 바꿨습니다.</li>
+<li>회사 이름이 빈 항목에서 "보험 — "처럼 끊긴 글이 나오지 않게 했고, 은행 거래와 이름으로 맞추지 않게 했습니다(테스트 2개 추가, 모두 50개 통과).</li>
+<li>375px 밝은 화면에서 처음부터 셋을 넣었습니다: ① 날짜가 지난 전기 ② 회사를 모르는 보험 ③ 카드로 내는 휴대폰. 저장된 값을 하나씩 열어 봤습니다.</li>
+<li>시험하다가 버그 하나를 찾았습니다. 저장 뒤 "하나 더 넣기"가 같은 주소로 가는 링크라 눌러도 아무 일이 없었습니다 → 단추로 고쳤습니다.</li>
+<li>올린 뒤 GitHub Pages v41 반영을 확인했고, 서연에게 캡처 3장을 보냈습니다.</li>
+<li>설계 메모를 썼습니다(12-17 조사 보고서 바탕). 이름 후보는 웹 검색으로만 겹치는지 봤습니다.</li>
+</ol>
+
+<h2>지시·계획과 어긋난 곳</h2>
+<ul>
+<li><b>지시보다 하나 더:</b> 해마다·석 달마다 항목의 "몇 월"도 1월이 미리 골라져 있었습니다. 같은 문제라 "골라 주세요"로 바꿨습니다.</li>
+<li><b>"됐다" 확인은 스크립트로:</b> 칸을 채우는 것은 스크립트로 했고 손가락으로 누르지는 않았습니다. 폰 고르기 창이 실제로 어떻게 보이는지는 캡처만 봤습니다.</li>
+<li><b>이름 후보는 USPTO 직접 검색이 아닙니다.</b> 웹 검색 수준이라 확정 전에 변호사 확인이 필요합니다. 하나(Jikim)는 미국 등록 상표가 있어 뺐습니다.</li>
+<li><b>비용 표의 무료 등급은 추정입니다.</b> 가격 페이지를 직접 열어 확인하지 않았습니다.</li>
+<li><b>계획 순서:</b> 계획에는 12-26에 계정 메모만 있었는데, 태오 지시를 먼저 했습니다(지안 지시).</li>
+</ul>
+
+<h2>다음</h2>
+<ul>
+<li><b>12-27:</b> 5일 동안 매일 9시 확인 기록(성공/실패만)을 보고, 대표용 귀국 보고서 한 장을 만듭니다.</li>
+<li><b>12-28:</b> 예비 날입니다.</li>
+<li><b>12-29 대표 손:</b>
+  <ul>
+  <li>이름 고르기</li>
+  <li>호스팅 계정 만들기</li>
+  <li>LLC·변호사를 첫 공개 전에 할지</li>
+  <li>갤럭시 홈 화면 추가, 대표 댁 항목 5개</li>
+  </ul></li>
+<li>서연 답이 오면 반영합니다.</li>
+</ul>
+</body></html>
