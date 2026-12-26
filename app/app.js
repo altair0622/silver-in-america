@@ -356,7 +356,7 @@ function screenCheck(billId, ym) {
       <select id="d" required><option value="">날짜를 골라 주세요</option>${dayOpts}</select>
       <label for="a">얼마 나갔나요? (달러)</label>
       <input id="a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="모르면 비워 두세요">
-      ${b.amountMin !== '' && b.amountMin != null ? `<button type="button" class="btn ghost small-btn fill-amt" id="fillA">보통 ${esc(money(b.amountMin))} 그대로 넣기</button>` : ''}
+      ${b.amountMin !== '' && b.amountMin != null ? `<button type="button" class="btn ghost small-btn fill-amt" id="fillA">평소처럼 ${esc(money(b.amountMin))} 적기</button>` : ''}
       <label for="n">메모 (선택)</label>
       <input id="n" type="text" placeholder="예: 은행 앱에서 확인">
       <button class="btn" type="submit">✓ 나갔어요</button></form>`;
