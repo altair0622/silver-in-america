@@ -257,3 +257,6 @@ h3.half { margin: 18px 0 0; font-size: 1rem; color: var(--muted); }
 details.more { margin: 16px 0 4px; border: 1px solid var(--line, #ccc); border-radius: 12px; padding: 4px 14px; }
 details.more summary { cursor: pointer; padding: 12px 0; font-weight: 700; min-height: 44px; }
 .sample-banner .small-btn { display: block; margin-top: 8px; width: 100%; }
+
+/* '○ 확인해 주세요'는 길어서 글 아래 줄로(태오 12-26) */
+.bill .who .badge.below { display: inline-block; margin-top: 6px; font-size: .9rem; color: var(--wait); }

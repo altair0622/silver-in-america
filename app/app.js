@@ -238,8 +238,9 @@ const autoMsg = {};
 function screenMonth(ym) {
   const isNow = ym === thisMonth();
   const bills = billsIn(ym);
-  const counts = { paid: 0, wait: 0, missed: 0 };
-  const st = new Map(bills.map(b => { const s = statusOf(b, ym); counts[s.key]++; return [b.id, s]; }));
+  const counts = { paid: 0, wait: 0, missed: 0, check: 0 };
+  // 앱에 넣기 전 날짜(before)는 "아직"이 아니라 "나갔는지 모름" — 따로 센다(태오 12-26)
+  const st = new Map(bills.map(b => { const s = statusOf(b, ym); counts[s.before ? 'check' : s.key]++; return [b.id, s]; }));
 
   let html = familyNoteHtml() + sampleBanner();
   html += `<div class="month-nav">
@@ -250,10 +251,11 @@ function screenMonth(ym) {
   html += `<div class="summary">
     <span class="s-paid">✓ 나감 ${counts.paid}</span>
     <span class="s-wait">○ 아직 ${counts.wait}</span>
+    ${counts.check ? `<span class="s-wait">○ 확인 ${counts.check}</span>` : ''}
     <span class="s-missed">! 안 나감 ${counts.missed}</span>
   </div>`;
   if (counts.missed) html += '<p class="lead bad">빨간 항목을 눌러 이유를 보세요.</p>';
-  else if (bills.length && counts.wait === 0) html += '<p class="lead ok">이번 달 모두 나갔어요.</p>';
+  else if (bills.length && counts.wait === 0 && counts.check === 0) html += '<p class="lead ok">이번 달 모두 나갔어요.</p>';
   if (isNow) html += relinkHtml() + todosHtml();
   // 은행 확인은 버튼 없이 화면을 열 때 저절로(대표 12-17: "9시에 가져오면 그냥 업데이트하면 되잖아")
   const autoNow = bankReady() && !db.sample && counts.paid < bills.length && !autoChecked.has(ym);
@@ -271,8 +273,8 @@ function screenMonth(ym) {
       // 큰 글씨 = 무슨 돈(종류), 작은 글씨 = 회사 · (종류별로 볼 때) 어느 통장 · 상태. 왼쪽 색 띠 = 큰 묶음
       const where = db.groupBy === 'kind' ? ` · ${accountOf(b.accountId)?.name || '계좌 미지정'}` : '';
       html += `<a class="bill cat-${catOf(b)} ${s.key === 'missed' ? 'missed' : ''}" href="#/check/${b.id}/${ym}">
-        <div class="who"><b>${esc(billName(b))}</b>${!b.vendor || billName(b).includes(b.vendor) ? '' : `<span class="co">${esc(b.vendor)}</span>`}<span>${esc(where.replace(/^ · /, ''))}${where ? ' · ' : ''}${esc(sub)}</span></div>
-        <span class="badge s-${s.key}">${s.label}</span></a>`;
+        <div class="who"><b>${esc(billName(b))}</b>${!b.vendor || billName(b).includes(b.vendor) ? '' : `<span class="co">${esc(b.vendor)}</span>`}<span>${esc(where.replace(/^ · /, ''))}${where ? ' · ' : ''}${esc(sub)}</span>${s.before ? `<span class="badge s-wait below">${s.label}</span>` : ''}</div>
+        ${s.before ? '' : `<span class="badge s-${s.key}">${s.label}</span>`}</a>`;
     }
   }
   // 석 달마다·해마다 항목 중 이번 달 낼 차례가 아닌 것 — 언제 나갈지 미리 보이게(대표 12-02)
@@ -434,11 +436,11 @@ function screenBill(id) {
                   : db.bills.find(x => x.id === id);
   if (!b) return go('#/');
   if (!homeAccounts().length) {
-    render('항목 등록', `<p>${esc(homeName())}에 계좌가 아직 없어요. 돈이 나가는 계좌를 먼저 하나 적어 주세요. 적으면 바로 항목 등록으로 넘어가요.</p>
-      <p class="hint">계좌번호 전체는 넣지 마세요. 끝 4자리만 있으면 충분해요.</p>
-      <form id="fa"><label for="an">계좌 별칭</label><input id="an" required placeholder="예: 생활비 통장">
-      <div class="row"><div><label for="ab">은행</label><input id="ab" placeholder="예: Chase"></div>
-      <div><label for="a4">끝 4자리</label><input id="a4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234"></div></div>
+    render('항목 등록', `<p>${esc(homeName())}에 계좌가 아직 없어요. 돈이 나가는 통장이나 카드를 먼저 하나 적어 주세요. 적으면 바로 항목 등록으로 넘어가요.</p>
+      <p class="hint">계좌번호 전체는 넣지 마세요. 은행과 끝 4자리는 안 적어도 돼요.</p>
+      <form id="fa"><label for="an">어디서 나가나요? (통장이나 카드)</label><input id="an" required placeholder="예: 생활비 통장, Chase 카드">
+      <label for="ab">은행 <span class="muted small">(안 적어도 돼요)</span></label><input id="ab" placeholder="예: Chase">
+      <label for="a4">끝 4자리 <span class="muted small">(안 적어도 돼요)</span></label><input id="a4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234">
       <button class="btn" type="submit">계좌 저장하고 항목 등록</button></form>
       <a class="btn ghost" href="#/">← 돌아가기</a>`, 'home');
     document.getElementById('fa').onsubmit = e => {
@@ -609,12 +611,16 @@ function yearBarsHtml() {
   const seg = (k, t) => `<button type="button" data-yview="${k}" aria-pressed="${(db.yearView === 'all') === (k === 'all')}">${t}</button>`;
   let h = '<h2>앞으로 1년</h2>' + `<div class="seg" role="group" aria-label="1년 보기 모양">${seg('big', '큰돈만')}${seg('all', '전부 보기')}</div>`;
   const H = 200; // 막대 최대 높이(px)
+  // 금액을 하나도 안 적었으면 $0 이라고 하지 않는다. 일부만 적었으면 적은 것만 더했다고 밝힌다(태오 12-26)
+  const anyAmt = rows.some(r => r.parts.length);
+  const avgLead = (avg, full) => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
+    : noAmt.size ? `<p class="lead">적어 둔 것만 더해 매달 약 <b>${whole(avg)}</b></p>` : `<p class="lead">${full}</p>`;
 
   if (!all) {
     const avg = rows.reduce((t, r) => t + r.usual, 0) / rows.length;
-    h += `<p class="lead">매달 약 <b>${whole(avg)}</b> 나가요 <span class="muted small">(매달 나가는 항목 합계)</span></p>`;
+    h += avgLead(avg, `매달 약 <b>${whole(avg)}</b> 나가요 <span class="muted small">(매달 나가는 항목 합계)</span>`);
     const max = Math.max(1, ...rows.map(r => r.bigSum));
-    if (!rows.some(r => r.bigSum)) h += '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>';
+    if (!rows.some(r => r.bigSum)) h += anyAmt ? '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>' : '';
     else {
       h += '<p class="hint">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ychart"><div class="ycols">';
       for (const r of rows) {
@@ -634,7 +640,7 @@ function yearBarsHtml() {
     const top = tots.indexOf(Math.max(...tots));
     const avg = plan.avg;
     const used = GROUPS.filter((_, gi) => sums.some(a => a[gi] > 0));
-    h += `<p class="lead">매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}</p>`;
+    h += avgLead(avg, `매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}`);
     h += '<p class="ylegend">' + used.map(g => `<span class="yg-${g.key}"><i></i>${esc(g.label)}</span>`).join('') + '</p>';
     h += '<div class="ychart"><div class="ycols">';
     rows.forEach((r, i) => {
@@ -700,16 +706,16 @@ function screenHistory() {
 
 function screenSettings() {
   let html = sampleBanner();
-  html += `<h2>계좌 — ${esc(homeName())}</h2>` + '<p class="hint">계좌번호 전체는 넣지 마세요. 끝 4자리만 있으면 충분해요.</p><ul class="list-plain">';
+  html += `<h2>계좌 — ${esc(homeName())}</h2>` + '<p class="hint">계좌번호 전체는 넣지 마세요. 은행과 끝 4자리는 안 적어도 돼요.</p><ul class="list-plain">';
   for (const a of homeAccounts()) {
     const n = activeBills().filter(b => b.accountId === a.id).length;
     html += `<li><b>${esc(accountText(a))}</b> ${a.bank ? `· ${esc(a.bank)}` : ''}<br><span class="muted small">항목 ${n}개</span>
       ${n === 0 ? ` <button class="btn danger small-btn" data-del="${a.id}">지우기</button>` : ''}</li>`;
   }
   html += `</ul><form id="fa">
-    <label for="an">계좌 별칭</label><input id="an" required placeholder="예: 생활비 통장">
-    <div class="row"><div><label for="ab">은행</label><input id="ab" placeholder="예: Chase"></div>
-    <div><label for="a4">끝 4자리</label><input id="a4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234"></div></div>
+    <label for="an">어디서 나가나요? (통장이나 카드)</label><input id="an" required placeholder="예: 생활비 통장, Chase 카드">
+    <label for="ab">은행 <span class="muted small">(안 적어도 돼요)</span></label><input id="ab" placeholder="예: Chase">
+    <label for="a4">끝 4자리 <span class="muted small">(안 적어도 돼요)</span></label><input id="a4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" placeholder="1234">
     <button class="btn ghost" type="submit">+ 계좌 추가</button></form>
 
     ${bankSettingsHtml()}

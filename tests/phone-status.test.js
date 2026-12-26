@@ -140,3 +140,14 @@ test('회사 이름이 비어도 "보험 — "처럼 끊긴 이름이 안 나온
   assert.equal(it.name, '보험');
   assert.ok(!/—\s*$/.test(it.name));
 });
+test('모르는 것은 모른다고: 금액이 하나도 없으면 $0 대신 안내, 앱에 넣기 전 날짜는 "확인"으로 따로 센다 (태오 12-26)', () => {
+  const c = { graceDays: 3, accounts: [], bills: [{ id: 'nw', vendor: '', kind: '전기', method: 'auto', dueDay: 1, addedOn: '2026-12-20' }], payments: [] };
+  const st = { ...build(c, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' };
+  assert.equal(st.items[0].before, true);
+  const now = render(st), hist = render(st, { tab: 'history' });
+  assert.match(now, /확인 1/);
+  assert.match(hist, /보통 금액을 적으면/);
+  assert.ok(!/매달 약 \$0/.test(hist));
+  const some = { ...c, bills: [...c.bills, { id: 'w', vendor: '', kind: '수도', method: 'auto', dueDay: 9, amountMin: 50, amountMax: 50 }] };
+  assert.match(render({ ...build(some, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history' }), /적어 둔 것만 더해 매달 약 \$50/);
+});

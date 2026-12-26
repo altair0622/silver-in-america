@@ -72,11 +72,15 @@ function yearHtml(yr, link, view, pickM) {
   if (!yr || !yr.rows?.length) return '';
   if (!yr.rows.some(r => Object.values(r.g).some(v => v > 0)) && !yr.noAmt?.length) return '<h2 id="year">앞으로 1년</h2><p class="muted">이 집에는 아직 항목이 없어요. PC 앱에서 넣으면 여기에도 보여요.</p>';
   const H = 200, rows = yr.rows, first = rows[0].ym;
+  // 금액을 하나도 안 적었으면 $0 대신 안내, 일부만이면 적은 것만 더했다고(태오 12-26)
+  const anyAmt = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
+  const avgLead = full => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
+    : yr.noAmt?.length ? `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)}</p>` : `<p class="lead">${full}</p>`;
   let h = `<h2 id="year">앞으로 1년</h2><div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>`;
   if (view === 'big') {
-    h += `<p class="lead">매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span></p>`;
+    h += avgLead(`매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span>`);
     const max = Math.max(1, ...rows.map(r => r.g.big));
-    if (!rows.some(r => r.g.big)) return h + '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>';
+    if (!rows.some(r => r.g.big)) return h + (anyAmt ? '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>' : '');
     h += '<p class="muted">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ycols">';
     for (const r of rows) {
       h += `<div class="ycol"><div class="ybar-area" style="height:${H + 130}px">`;
@@ -88,7 +92,7 @@ function yearHtml(yr, link, view, pickM) {
     const tots = rows.map(r => r.t ?? GROUPS.reduce((t, [k]) => t + (r.g[k] || 0), 0)); // 합계는 반올림 전 값으로(PC 앱과 같은 숫자)
     const max = Math.max(1, ...tots), top = tots.indexOf(Math.max(...tots));
     const used = GROUPS.filter(([k]) => rows.some(r => r.g[k] > 0));
-    h += `<p class="lead">매달 약 ${whole(yr.avg)} · 가장 많은 달 ${Number(rows[top].ym.slice(5))}월 ${whole(tots[top])}</p>`;
+    h += avgLead(`매달 약 ${whole(yr.avg)} · 가장 많은 달 ${Number(rows[top].ym.slice(5))}월 ${whole(tots[top])}`);
     h += '<p class="ylegend">' + used.map(([k, t]) => `<span class="yg-${k}"><i></i>${t}</span>`).join('') + '</p><div class="ycols">';
     rows.forEach((r, i) => {
       h += `<a class="ycol${pickM === i ? ' on' : ''}" href="${link({ y: 'all', m: i })}#year" aria-label="${Number(r.ym.slice(5))}월 합계 ${whole(tots[i])}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
@@ -126,8 +130,8 @@ function render(st, q) {
   const link = over => { const p = { tab: tab === 'now' ? null : tab, home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
   const mine = i => !home || !i.homeId || i.homeId === home;
   st = { ...st, items: st.items.filter(mine), later: (st.later || []).filter(mine) };
-  const c = { paid: 0, pick: 0, wait: 0, missed: 0 };
-  for (const i of st.items) c[i.key]++;
+  const c = { paid: 0, pick: 0, wait: 0, missed: 0, check: 0 };
+  for (const i of st.items) c[i.before ? 'check' : i.key]++; // 앱에 넣기 전 날짜는 '아직'이 아니라 '확인'(태오 12-26)
   // 집이 둘 이상 섞여 있으면 카드마다 어느 집인지 작게(대표 12-17 가정 나누기)
   const many = !home && new Set([...st.items, ...(st.later || [])].map(i => i.home || '')).size > 1;
   const tag = i => many && i.home ? `<span class="home">${esc(i.home)}</span>` : '';
@@ -148,7 +152,7 @@ function render(st, q) {
   if (c.pick) h += `<h2>확인해 주세요</h2><ul>${of('pick').map(row).join('')}</ul>`;
   const rest = [...of('wait'), ...of('paid')];
   if (rest.length) {
-    h += `<details><summary>나머지 ${rest.length}개 보기 <span class="muted">(아직 ${c.wait} · 나감 ${c.paid})</span></summary><ul>${rest.map(row).join('')}</ul></details>`;
+    h += `<details><summary>나머지 ${rest.length}개 보기 <span class="muted">(아직 ${c.wait}${c.check ? ` · 확인 ${c.check}` : ''} · 나감 ${c.paid})</span></summary><ul>${rest.map(row).join('')}</ul></details>`;
   }
   if (!st.items.length) h += '<p class="muted">이번 달에 낼 항목이 없어요.</p>';
   if (st.later?.length) {
