@@ -534,6 +534,7 @@ function screenAdded(b) {
   const obj = last >= 0xac00 && last <= 0xd7a3 ? ((last - 0xac00) % 28 ? '을' : '를') : '을(를)'; // 받침 있으면 '을'
   render('넣었어요', `<div class="card"><b>✓ ${esc(n)}${obj} 넣었어요</b>
     <p>${esc(when)}${b.vendor ? ` · ${esc(b.vendor)}` : ''} · ${esc(METHODS[b.method] || '')}</p>
+    <p class="muted">${esc(accountText(accountOf(b.accountId)))}에서 나가요</p>
     ${b.vendor ? '' : '<p class="hint">회사 이름은 나중에 "항목 고치기"에서 적어도 돼요.</p>'}</div>
     <button type="button" class="btn" id="more">+ 하나 더 넣기</button>
     <a class="btn ghost" href="#/">이번 달 보기</a>`, 'home');
