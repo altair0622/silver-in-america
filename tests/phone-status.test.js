@@ -134,3 +134,9 @@ test('등록하기 전 예정일은 빨강이 아니라 확인으로 (첫 항목
   assert.equal(old.key, 'missed'); // 날짜를 모르는 예전 항목은 그대로
   assert.equal(slimCopy({ bills: c.bills }).bills[0].addedOn, '2026-12-20');
 });
+test('회사 이름이 비어도 "보험 — "처럼 끊긴 이름이 안 나온다', () => {
+  const c = { graceDays: 3, accounts: [], bills: [{ id: 'i', vendor: '', kind: '보험', method: 'auto', dueDay: 28 }], payments: [] };
+  const it = build(c, [], '2026-12-10').items[0];
+  assert.equal(it.name, '보험');
+  assert.ok(!/—\s*$/.test(it.name));
+});

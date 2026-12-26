@@ -148,7 +148,8 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 // 고른 묶음(통장·카드별 / 종류별)으로 나눈다. 묶음 안은 예정일 순.
 // 화면에 크게 보이는 이름: 직접 붙인 이름(예: 엄마 휴대폰) → 없으면 종류(예: 모기지). 회사 이름은 작게.
 // 종류가 묶음 이름과 같으면(예: 보험 묶음의 '보험') '무슨 돈'이 안 되므로 회사 이름을 붙인다(서연 12-02)
-const billName = b => b.label || (b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
+const billName = b => b.label || (b.vendor && b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
+const whoName = b => b.vendor || billName(b); // 회사 이름을 모를 때(비워 둔 항목)
 const catOf = b => L.kindGroup(b.kind).key;
 const catHead = (title, key) => (key ? `<h3 class="cat-head cat-${key}"><i aria-hidden="true"></i>${esc(title)}</h3>` : `<h3>${esc(title)}</h3>`);
 
@@ -270,7 +271,7 @@ function screenMonth(ym) {
       // 큰 글씨 = 무슨 돈(종류), 작은 글씨 = 회사 · (종류별로 볼 때) 어느 통장 · 상태. 왼쪽 색 띠 = 큰 묶음
       const where = db.groupBy === 'kind' ? ` · ${accountOf(b.accountId)?.name || '계좌 미지정'}` : '';
       html += `<a class="bill cat-${catOf(b)} ${s.key === 'missed' ? 'missed' : ''}" href="#/check/${b.id}/${ym}">
-        <div class="who"><b>${esc(billName(b))}</b>${billName(b).includes(b.vendor) ? '' : `<span class="co">${esc(b.vendor)}</span>`}<span>${esc(where.replace(/^ · /, ''))}${where ? ' · ' : ''}${esc(sub)}</span></div>
+        <div class="who"><b>${esc(billName(b))}</b>${!b.vendor || billName(b).includes(b.vendor) ? '' : `<span class="co">${esc(b.vendor)}</span>`}<span>${esc(where.replace(/^ · /, ''))}${where ? ' · ' : ''}${esc(sub)}</span></div>
         <span class="badge s-${s.key}">${s.label}</span></a>`;
     }
   }
@@ -281,7 +282,7 @@ function screenMonth(ym) {
     html += '<h3>곧 나갈 가끔 돈</h3><p class="hint">석 달마다·해마다 나가는 돈이에요. 낼 달이 되면 위 목록에 나와요.</p>';
     for (const { b, next } of later) {
       html += `<a class="bill cat-${catOf(b)} later" href="#/bill/${b.id}">
-        <div class="who"><b>${esc(billName(b))}</b><span class="co">${esc(b.vendor)}</span><span>${esc(cadenceText(b))}</span><span>${esc(METHODS[b.method] || '')}${b.amountMin !== '' && b.amountMin != null ? ` · ${esc(amountText(b))}` : ''}</span></div>
+        <div class="who"><b>${esc(billName(b))}</b>${b.vendor ? `<span class="co">${esc(b.vendor)}</span>` : ''}<span>${esc(cadenceText(b))}</span><span>${esc(METHODS[b.method] || '')}${b.amountMin !== '' && b.amountMin != null ? ` · ${esc(amountText(b))}` : ''}</span></div>
         <span class="badge s-later">다음: ${next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${shortMonth(next)}</span></a>`;
     }
   }
@@ -324,12 +325,12 @@ function screenCheck(billId, ym) {
   const p = s.payment;
   let html = `<p class="muted">${monthLabel(ym)} · ${esc(accountText(accountOf(b.accountId)))}</p>
     <h2>${esc(billName(b))} <span class="badge s-${s.key}">${s.label}</span></h2>
-    <p>${esc(b.vendor)} · ${esc(L.kindGroup(b.kind).label)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
+    <p>${b.vendor ? `${esc(b.vendor)} · ` : ''}${esc(L.kindGroup(b.kind).label)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
 
   // 등록하기 전 예정일 — 카드에서 본 "확인"이 여기서 무엇을 하라는 건지 알려 준다(12-25 다시 보기)
   if (s.before) {
     html += `<div class="card"><b>앱에 넣기 전 날짜라 나갔는지 한 번 봐 주세요</b>
-      <p>은행 앱이나 명세서에서 이번 달 ${esc(b.vendor)} 출금이 있었는지 봐 주세요.</p>
+      <p>은행 앱이나 명세서에서 이번 달 ${esc(whoName(b))} 출금이 있었는지 봐 주세요.</p>
       <ul><li>나갔으면 — 아래에서 나간 날을 고르고 "✓ 나갔어요"</li>
       <li>아직 안 나갔거나 모르겠으면 — 그냥 두셔도 돼요. 빨간 표시는 뜨지 않고, 다음 달부터는 저절로 챙겨요.</li></ul></div>`;
   }
@@ -354,7 +355,8 @@ function screenCheck(billId, ym) {
       <label for="d">언제 나갔나요?</label>
       <select id="d" required><option value="">날짜를 골라 주세요</option>${dayOpts}</select>
       <label for="a">얼마 나갔나요? (달러)</label>
-      <input id="a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="모르면 비워 두세요" value="${esc(b.amountMin ?? '')}">
+      <input id="a" type="number" inputmode="decimal" step="0.01" min="0" placeholder="모르면 비워 두세요">
+      ${b.amountMin !== '' && b.amountMin != null ? `<button type="button" class="btn ghost small-btn fill-amt" id="fillA">보통 ${esc(money(b.amountMin))} 그대로 넣기</button>` : ''}
       <label for="n">메모 (선택)</label>
       <input id="n" type="text" placeholder="예: 은행 앱에서 확인">
       <button class="btn" type="submit">✓ 나갔어요</button></form>`;
@@ -366,6 +368,9 @@ function screenCheck(billId, ym) {
   render('확인하기', html, ym === thisMonth() ? 'home' : 'history');
 
   const f = document.getElementById('f');
+  // 보통 금액은 미리 넣지 않는다 — 실제로 $311 이 나가도 $120 으로 남으면 '평소와 달라요'를 앱이 가린다(태오 12-25)
+  const fillA = document.getElementById('fillA');
+  if (fillA) fillA.onclick = () => { document.getElementById('a').value = b.amountMin; document.getElementById('a').focus(); };
   if (f) f.onsubmit = e => {
     e.preventDefault();
     const amt = document.getElementById('a').value;
@@ -446,17 +451,22 @@ function screenBill(id) {
   }
   const cad = b.every ? 'w2' : b.months?.length === 4 ? 'q' : b.months?.length === 1 ? 'y' : 'm';
   const opt = (v, t, cur) => `<option value="${esc(v)}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(t)}</option>`;
+  // 새 항목은 앱이 대신 고르지 않는다 — 그냥 지나치면 수도가 전기로, 직접 내는 것이 자동이체로 남는다(태오 12-25)
+  const pick = isNew ? '<option value="" selected>골라 주세요</option>' : '';
+  const accts = homeAccounts();
   const html = `<form id="f">
     <label for="k">무엇을 내나요?</label>
-    <select id="k">${KINDS.map(k => opt(k, k, b.kind)).join('')}</select>
+    <select id="k" required>${pick}${KINDS.map(k => opt(k, k, isNew ? '' : b.kind)).join('')}</select>
     <label for="v">회사 이름 (영어 그대로)</label>
-    <input id="v" required value="${esc(b.vendor)}" placeholder="예: Georgia Power" autocomplete="off">
-    <label for="ac">어느 계좌에서 나가나요?</label>
-    <select id="ac">${homeAccounts().map(a => opt(a.id, accountText(a), b.accountId)).join('')}</select>
+    <input id="v" value="${esc(b.vendor)}" placeholder="예: Georgia Power" autocomplete="off">
+    <p class="hint">모르면 비워 두세요. 나중에 적어도 돼요.</p>
+    ${accts.length > 1 || !isNew ? `<label for="ac">어느 계좌에서 나가나요?</label>
+    <select id="ac" required>${isNew ? pick : ''}${accts.map(a => opt(a.id, accountText(a), isNew ? '' : b.accountId)).join('')}</select>`
+    : `<input type="hidden" id="ac" value="${esc(accts[0].id)}"><p class="muted small">${esc(accountText(accts[0]))}에서 나가는 걸로 넣어요.</p>`}
     <label for="cad">얼마마다 나가나요?</label>
     <select id="cad">${Object.entries(CADENCE_OPTS).map(([k, t]) => opt(k, t, cad)).join('')}</select>
     <div id="w-mo"><label for="mo">${cad === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?'}</label>
-    <select id="mo">${Array.from({ length: 12 }, (_, i) => opt(i + 1, `${i + 1}월`, b.months?.[0] || 1)).join('')}</select></div>
+    <select id="mo">${isNew ? '<option value="" selected>골라 주세요</option>' : ''}${Array.from({ length: 12 }, (_, i) => opt(i + 1, `${i + 1}월`, isNew ? '' : b.months?.[0] || 1)).join('')}</select></div>
     <div id="w-an"><label for="an2">최근에 나간 날 (여기서 2주씩 셉니다)</label>
     <select id="an2">${anchorOpts(b.anchor)}</select></div>
     <div id="w-dd"><label for="dd">며칠에 나가나요?</label>
@@ -464,7 +474,7 @@ function screenBill(id) {
     <label for="lo">보통 얼마쯤 나가나요? ($)</label>
     <input id="lo" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMin)}" placeholder="모르면 비워 두세요">
     <label for="m">어떻게 내나요?</label>
-    <select id="m">${Object.entries(METHODS).map(([k, t]) => opt(k, t, b.method)).join('')}</select>
+    <select id="m" required>${pick}${Object.entries(METHODS).map(([k, t]) => opt(k, t, isNew ? '' : b.method)).join('')}</select>
     <details class="more" ${b.amountMax || b.label || b.bankMatch ? 'open' : ''}><summary>더 적기 (안 적어도 돼요)</summary>
       <label for="hi">달마다 금액이 다르면 — 많을 때 ($)</label>
       <input id="hi" type="number" step="0.01" min="0" inputmode="decimal" value="${esc(b.amountMax)}">
@@ -486,6 +496,7 @@ function screenBill(id) {
     document.getElementById('w-dd').hidden = c === 'w2';
     document.getElementById('dd').required = c !== 'w2';
     document.getElementById('an2').required = c === 'w2';
+    document.getElementById('mo').required = c === 'q' || c === 'y';
     document.querySelector('label[for="mo"]').textContent = c === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?';
   };
   document.getElementById('cad').onchange = showCad; showCad();
@@ -501,12 +512,27 @@ function screenBill(id) {
     if (c === 'w2') { b.every = 14; b.anchor = val('an2') || today(); b.dueDay = Number(b.anchor.slice(8)); }
     if (c === 'q') b.months = [0, 3, 6, 9].map(n => ((mo - 1 + n) % 12) + 1).sort((x, y) => x - y);
     if (c === 'y') b.months = [mo];
-    if (isNew) { b.id = uid(); b.active = true; b.since = thisMonth(); b.addedOn = today(); db.bills.push(b); }
-    save(); go('#/');
+    if (!isNew) { save(); go('#/'); return; }
+    b.id = uid(); b.active = true; b.since = thisMonth(); b.addedOn = today(); db.bills.push(b);
+    save(); screenAdded(b);
   };
   const del = document.getElementById('del');
   // 지난 기록을 남기려고 지우지 않고 숨긴다
-  if (del) del.onclick = () => { if (confirm(`${b.vendor} 항목을 목록에서 뺄까요? 지난 기록은 남아요.`)) { b.active = false; save(); go('#/'); } };
+  if (del) del.onclick = () => { if (confirm(`${whoName(b)} 항목을 목록에서 뺄까요? 지난 기록은 남아요.`)) { b.active = false; save(); go('#/'); } };
+}
+
+// 새 항목을 넣은 뒤: 들어갔는지와 다음에 할 일을 보여 준다(태오 12-25)
+function screenAdded(b) {
+  const when = b.every ? `${cadenceText(b)} · ${dayLabel(b.anchor)}부터` : cadenceText(b);
+  const n = billName(b), last = n.charCodeAt(n.length - 1);
+  const obj = last >= 0xac00 && last <= 0xd7a3 ? ((last - 0xac00) % 28 ? '을' : '를') : '을(를)'; // 받침 있으면 '을'
+  render('넣었어요', `<div class="card"><b>✓ ${esc(n)}${obj} 넣었어요</b>
+    <p>${esc(when)}${b.vendor ? ` · ${esc(b.vendor)}` : ''} · ${esc(METHODS[b.method] || '')}</p>
+    ${b.vendor ? '' : '<p class="hint">회사 이름은 나중에 "항목 고치기"에서 적어도 돼요.</p>'}</div>
+    <button type="button" class="btn" id="more">+ 하나 더 넣기</button>
+    <a class="btn ghost" href="#/">이번 달 보기</a>`, 'home');
+  // 주소가 아직 #/bill/new 라 같은 주소 링크는 아무 일도 안 한다 → 직접 새 양식을 그린다
+  document.getElementById('more').onclick = () => screenBill('new');
 }
 
 /* ---------- 화면 4: 지난 기록 ---------- */
@@ -897,7 +923,7 @@ function applyMatches(ym, txs) {
 async function autoCheck(ym) {
   await api('/api/sync', {});
   const txs = await monthTransactions(ym);
-  const marked = applyMatches(ym, txs).map(m => m.bill.vendor);
+  const marked = applyMatches(ym, txs).map(m => whoName(m.bill));
   save();
   bank = await api('/api/status');
   return marked;

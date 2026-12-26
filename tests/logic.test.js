@@ -150,3 +150,10 @@ test('수표: 우편으로 보내 늦게 빠져나가도 한 달 안이면 후�
     { id: 'tooLate', date: '2027-01-10', amount: 500, name: 'Check #502 Cashed', mask: '' }];
   assert.deepEqual(L.checkCandidates(dues, '2026-12', txs, { graceDays: 3 }).map(t => t.id), ['late']);
 });
+
+test('회사 이름을 비운 항목은 은행 거래와 이름으로 맞추지 않는다(엉뚱한 출금이 나감으로 안 잡히게)', () => {
+  const bills = [{ id: 'ins', vendor: '', kind: '보험', method: 'auto', dueDay: 5 }];
+  const txs = [{ id: 't1', date: '2026-12-05', name: 'STATE FARM INSURANCE', merchant: '', amount: 140 },
+    { id: 't2', date: '2026-12-05', name: 'ONLINE PAYMENT', merchant: '', amount: 140 }];
+  assert.deepEqual(L.matchMonth(bills, '2026-12', txs), []);
+});

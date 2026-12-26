@@ -8,7 +8,7 @@
 const L = require('../app/logic.js');
 
 const dayLabel = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
-const billName = b => b.label || (b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
+const billName = b => b.label || (b.vendor && b.kind === L.kindGroup(b.kind).label ? `${b.kind} — ${b.vendor}` : b.kind);
 const METHODS = { auto: '자동이체', card: '카드 자동결제', check: '수표', manual: '직접 냄' };
 const HOW = { card: '카드라 PC 앱에서 명세서 보고 눌러 주세요', check: '수표라 빠져나가면 PC 앱에서 골라 주세요' };
 
