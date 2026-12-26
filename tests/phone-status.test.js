@@ -151,3 +151,23 @@ test('모르는 것은 모른다고: 금액이 하나도 없으면 $0 대신 안
   const some = { ...c, bills: [...c.bills, { id: 'w', vendor: '', kind: '수도', method: 'auto', dueDay: 9, amountMin: 50, amountMax: 50 }] };
   assert.match(render({ ...build(some, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history' }), /적어 둔 것만 더해 매달 약 \$50/);
 });
+test('지난 기록: 금액이 없으면 "전부 보기" 막대·"합계 $0"을 안 그린다, 일부면 "적어 둔 것만" (지안 12-26)', () => {
+  const none = { graceDays: 3, accounts: [], bills: [{ id: 'e', vendor: '', kind: '전기', method: 'auto', dueDay: 5, since: '2026-11', addedOn: '2026-11-20' }], payments: [] };
+  const st = { ...build(none, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' };
+  const all = render(st, { tab: 'history', y: 'all', m: '0' });
+  assert.ok(!/합계 \$0/.test(all) && !/class="ycol/.test(all), 'no bars / $0');
+  const some = { ...none, bills: [...none.bills, { id: 'w', vendor: '', kind: '수도', method: 'auto', dueDay: 9, amountMin: 50, amountMax: 50 }] };
+  const all2 = render({ ...build(some, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history', y: 'all', m: '1' });
+  assert.match(all2, /적어 둔 것만 더해 \$50/);
+});
+test('달별 금액 표: 앱에 넣기 전 날짜는 "확인", 합계는 $0 대신 "확인" (지안 12-26 재현: 11월에 넣은 전기)', () => {
+  const c = { graceDays: 3, accounts: [], bills: [{ id: 'e', vendor: '', kind: '전기', method: 'auto', dueDay: 5, since: '2026-11', addedOn: '2026-11-20' }], payments: [] };
+  const st = build(c, [], '2026-12-24');
+  const hs = Object.values(st.history)[0];
+  const nov = hs.months.indexOf('2026-11');
+  assert.equal(hs.groups[0].rows[0].cells[nov].t, '확인');
+  assert.equal(hs.checks[nov], 1);
+  const page = render({ ...st, bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history' });
+  assert.ok(!page.includes('$0'), 'no $0 total');
+  assert.match(page, /—<small>1개 확인<\/small>/);
+});

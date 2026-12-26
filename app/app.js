@@ -556,6 +556,7 @@ function amountCell(b, ym) {
   if (!L.isDueMonth(b, ym) && !paymentFor(b.id, ym)) return '<td class="none" title="낼 차례 아님">—</td>';
   const s = statusOf(b, ym);
   const link = inner => `<a href="#/check/${b.id}/${ym}">${inner}</a>`;
+  if (s.before) return `<td class="wait">${link('확인')}</td>`; // 앱에 넣기 전 날짜 — 나갔는지 모름(태오·지안 12-26)
   if (s.key === 'wait') return `<td class="wait">${link('아직')}</td>`;
   if (s.key === 'missed') return `<td class="missed">${link('! 안 나감')}</td>`;
   const cur = paidAmount(b, ym);
@@ -582,9 +583,12 @@ function amountTableHtml(months) {
   // 아직 아무것도 안 나간 이번 달은 $0 대신 '아직', 빠진 항목이 있는 달은 그 수를 같이(서연 12-02)
   const totalCell = m => {
     const t = bills.reduce((sum, b) => sum + (paidAmount(b, m) || 0), 0);
-    const missed = billsIn(m).filter(b => statusOf(b, m).key === 'missed').length;
-    if (!t && m === thisMonth()) return '<td class="wait">아직</td>';
-    return `<td>${Math.round(t).toLocaleString('en-US')}${missed ? `<small>${missed}개 빠짐</small>` : ''}</td>`;
+    const sts = billsIn(m).map(b => statusOf(b, m));
+    const missed = sts.filter(x => x.key === 'missed').length, chk = sts.filter(x => x.before).length;
+    // 모르는 칸이 있으면 0 이라고 하지 않는다: 이번 달은 '아직', 확인할 것만 있으면 '확인', 금액이 하나도 없으면 '—'(지안 12-26)
+    const notes = `${missed ? `<small>${missed}개 빠짐</small>` : ''}${chk ? `<small>${chk}개 확인</small>` : ''}`;
+    if (!t) return m === thisMonth() ? `<td class="wait">아직${notes}</td>` : `<td class="${chk ? 'wait' : 'none'}">—${notes}</td>`;
+    return `<td>${Math.round(t).toLocaleString('en-US')}${notes}</td>`;
   };
   const foot = `<tr class="total"><th scope="row">합계</th>${months.map(totalCell).join('')}</tr>`;
   return `<div class="table-wrap"><table class="amounts"><caption class="sr-only">달별 나간 금액</caption>
@@ -642,20 +646,23 @@ function yearBarsHtml() {
     const used = GROUPS.filter((_, gi) => sums.some(a => a[gi] > 0));
     h += avgLead(avg, `매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}`);
     h += '<p class="ylegend">' + used.map(g => `<span class="yg-${g.key}"><i></i>${esc(g.label)}</span>`).join('') + '</p>';
+    const sumWord = noAmt.size ? '적어 둔 것만 더해' : '합계';
+    if (anyAmt) {
     h += '<div class="ychart"><div class="ycols">';
     rows.forEach((r, i) => {
       const segs = GROUPS.map((g, gi) => ({ g, v: sums[i][gi] })).filter(x => x.v > 0);
       const tip = segs.map(x => `${x.g.label} ${whole(x.v)}`).join(', ');
-      h += `<button type="button" class="ycol" data-ym="${i}" aria-label="${Number(r.ym.slice(5))}월 합계 ${whole(tots[i])}: ${esc(tip)}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
+      h += `<button type="button" class="ycol" data-ym="${i}" aria-label="${Number(r.ym.slice(5))}월 ${sumWord} ${whole(tots[i])}: ${esc(tip)}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
       segs.forEach(x => { h += `<i class="yb yg-${x.g.key}" style="height:${Math.max(3, Math.round(x.v / max * H))}px"></i>`; });
       h += `</span></span><span class="ym">${mLabel(r.ym)}</span></button>`;
     });
     h += '</div></div><div id="ydetail" class="ydetail" aria-live="polite">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
-    yearDetail = rows.map((r, i) => `<b>${monthLabel(r.ym)}</b> 합계 ${whole(tots[i])}<br>`
+    yearDetail = rows.map((r, i) => `<b>${monthLabel(r.ym)}</b> ${sumWord} ${whole(tots[i])}<br>`
       + GROUPS.map((g, gi) => sums[i][gi] > 0 ? `<span class="yg-${g.key}"><i></i>${esc(g.label)} ${whole(sums[i][gi])}</span>` : '').join(' ')
       + (r.big.length ? `<br><span class="muted">큰돈: ${esc(r.big.map(x => billName(x.b)).join(', '))}</span>` : ''));
+    } else yearDetail = [];
   }
-  h += '<p class="hint">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
+  if (anyAmt) h += '<p class="hint">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
   if (noAmt.size) h += `<p class="hint">금액을 안 적어서 막대에 안 넣은 항목: ${esc([...noAmt].join(', '))}</p>`;
   return h;
 }
@@ -682,17 +689,19 @@ function screenHistory() {
       html += cap(a) + amountTableHtml(a) + cap(b) + amountTableHtml(b);
     }
     html += `<p class="hint">지난달보다 ${Math.round(L.CHANGE_PCT * 100)}% 넘게, $${L.CHANGE_USD} 넘게 달라진 금액은 노란 칸이에요.
-      잘못 나간 건 아닌지 청구서와 맞춰 보세요. 회색 "—"는 낼 차례가 아닌 달이에요. ${shortMonth(now)} 합계는 아직 안 나간 항목을 빼고 셌어요.</p>`;
+      잘못 나간 건 아닌지 청구서와 맞춰 보세요. 회색 "—"는 낼 차례가 아닌 달이에요. ${shortMonth(now)} 합계는 아직 안 나간 항목을 빼고 셌어요. "확인"은 앱에 넣기 전 날짜라 나갔는지 모르는 칸이에요.</p>`;
   }
   html += '<h2>달마다 자세히</h2>';
   html += list.length ? '<p class="muted">달을 누르면 그 달 기록을 볼 수 있어요.</p>'
                       : '<p class="muted">아직 지난 기록이 없어요. 다음 달부터 여기에 쌓여요.</p>';
   for (const ym of list) {
-    const c = { paid: 0, missed: 0 };
-    billsIn(ym).forEach(b => { const k = statusOf(b, ym).key; if (k in c) c[k]++; });
+    const c = { paid: 0, missed: 0, check: 0 };
+    billsIn(ym).forEach(b => { const s = statusOf(b, ym); const k = s.before ? 'check' : s.key; if (k in c) c[k]++; });
+    // 확인할 것이 남은 달은 '모두 나감'이라고 하지 않는다(지안 12-26)
+    const badge = c.missed ? '<span class="badge s-missed">! 확인 필요</span>' : c.check ? `<span class="badge s-wait">○ 확인 ${c.check}</span>` : '<span class="badge s-paid">✓ 모두 나감</span>';
     html += `<a class="bill ${c.missed ? 'missed' : ''}" href="#/month/${ym}">
-      <div class="who"><b>${monthLabel(ym)}</b><span>나감 ${c.paid} · 안 나감 ${c.missed}</span></div>
-      <span class="badge ${c.missed ? 's-missed' : 's-paid'}">${c.missed ? '! 확인 필요' : '✓ 모두 나감'}</span></a>`;
+      <div class="who"><b>${monthLabel(ym)}</b><span>나감 ${c.paid} · 안 나감 ${c.missed}${c.check ? ` · 확인 ${c.check}` : ''}</span></div>
+      ${badge}</a>`;
   }
   render('지난 기록', html, 'history');
   bindGroupSwitch(screenHistory);

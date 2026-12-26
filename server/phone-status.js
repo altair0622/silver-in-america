@@ -87,7 +87,9 @@ function build(copy, txs, today) {
     const pays = allPays.filter(p => p.billId === b.id && p.month === m);
     if ((b.since && b.since > m) || (b.active === false && !pays.length) || (!L.isDueMonth(b, m) && !pays.length)) return { t: '—', k: 'none' };
     if (pays.length) { const a = amtOf(pays, b.id); return a ? { t: '$' + Math.round(a).toLocaleString('en-US'), k: 'paid', v: a } : { t: '✓', k: 'paid' }; }
-    if (m === ym) { const it = items.find(i => i.id === b.id); return it?.key === 'missed' ? { t: '! 안 나감', k: 'missed' } : { t: '아직', k: 'wait' }; }
+    if (m === ym) { const it = items.find(i => i.id === b.id); return it?.key === 'missed' ? { t: '! 안 나감', k: 'missed' } : it?.before ? { t: '확인', k: 'wait', chk: 1 } : { t: '아직', k: 'wait' }; }
+    // 앱에 넣기 전 날짜는 나갔는지 모른다 — '안 나감'이 아니라 '확인'(지안 12-26)
+    if (b.addedOn && L.dueDates(b, m)[0] < b.addedOn) return { t: '확인', k: 'wait', chk: 1 };
     return { t: '! 안 나감', k: 'missed' };
   };
   const history = {}, list = {};
@@ -98,7 +100,8 @@ function build(copy, txs, today) {
       rows: mine.filter(b => L.kindGroup(b.kind).key === g.key).map(b => ({ name: billName(b), vendor: b.vendor || '', cells: months.map(m => cell(b, m)) })) }))
       .filter(g => g.rows.length);
     const totals = months.map((m, i) => Math.round(groups.reduce((t, g) => t + g.rows.reduce((u, r) => u + (r.cells[i].v || 0), 0), 0)));
-    history[h.id] = { months, groups, totals };
+    const checks = months.map((m, i) => groups.reduce((t, g) => t + g.rows.filter(r => r.cells[i].chk).length, 0));
+    history[h.id] = { months, groups, totals, checks };
     // 목록 탭: 무엇을 언제 어떻게 내는지(보기만). 계좌번호는 안 보낸다
     const gi = b => [...L.KIND_GROUPS, L.OTHER_GROUP].indexOf(L.kindGroup(b.kind));
     const usd = v => '$' + Number(v).toLocaleString('en-US');
