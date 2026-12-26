@@ -458,7 +458,7 @@ function screenBill(id) {
     <label for="k">무엇을 내나요?</label>
     <select id="k" required>${pick}${KINDS.map(k => opt(k, k, isNew ? '' : b.kind)).join('')}</select>
     <label for="v">회사 이름 (영어 그대로)</label>
-    <input id="v" value="${esc(b.vendor)}" placeholder="예: Georgia Power" autocomplete="off">
+    <input id="v" value="${esc(b.vendor)}" placeholder="${esc(vendorExample(isNew ? '' : b.kind))}" autocomplete="off">
     <p class="hint">모르면 비워 두세요. 나중에 적어도 돼요.</p>
     ${accts.length > 1 || !isNew ? `<label for="ac">어느 계좌에서 나가나요?</label>
     <select id="ac" required>${isNew ? pick : ''}${accts.map(a => opt(a.id, accountText(a), isNew ? '' : b.accountId)).join('')}</select>`
@@ -500,6 +500,7 @@ function screenBill(id) {
     document.querySelector('label[for="mo"]').textContent = c === 'q' ? '처음 나가는 달 (석 달마다 되풀이)' : '몇 월에 나가나요?';
   };
   document.getElementById('cad').onchange = showCad; showCad();
+  document.getElementById('k').addEventListener('change', e => { document.getElementById('v').placeholder = vendorExample(e.target.value); });
 
   document.getElementById('f').onsubmit = e => {
     e.preventDefault();
@@ -520,6 +521,11 @@ function screenBill(id) {
   // 지난 기록을 남기려고 지우지 않고 숨긴다
   if (del) del.onclick = () => { if (confirm(`${whoName(b)} 항목을 목록에서 뺄까요? 지난 기록은 남아요.`)) { b.active = false; save(); go('#/'); } };
 }
+
+// 회사 이름 칸 예시는 고른 종류에 맞춘다 — 보험을 넣는데 "Georgia Power"가 보이면 헷갈린다(12-26 다시 보기)
+const VENDOR_EX = { 전기: 'Georgia Power', 수도: 'Gwinnett County Water', 가스: 'Atlanta Gas Light', 인터넷: 'Xfinity', 휴대폰: 'T-Mobile',
+  보험: 'State Farm', 모기지: 'Chase Home Lending', 자동차: 'Toyota Financial', 카드값: 'Chase Card' };
+const vendorExample = k => VENDOR_EX[k] ? `예: ${VENDOR_EX[k]} (청구서에 적힌 이름)` : '청구서에 적힌 회사 이름';
 
 // 새 항목을 넣은 뒤: 들어갔는지와 다음에 할 일을 보여 준다(태오 12-25)
 function screenAdded(b) {
