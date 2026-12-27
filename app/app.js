@@ -248,7 +248,9 @@ function screenMonth(ym) {
     <strong>${monthLabel(ym)}</strong>
     ${isNow ? '<span class="spacer"></span>' : `<a class="btn ghost small-btn" href="#/month/${addMonths(ym, 1)}">다음 ▶</a>`}
   </div>`;
-  html += `<div class="summary">
+  // 아무것도 안 넣은 첫 화면엔 0 세 개 대신 무엇부터 할지(12-27 다시 보기)
+  const empty = isNow && !activeBills().length;
+  if (!empty) html += `<div class="summary">
     <span class="s-paid">✓ 나감 ${counts.paid}</span>
     <span class="s-wait">○ 아직 ${counts.wait}</span>
     ${counts.check ? `<span class="s-wait">○ 확인 ${counts.check}</span>` : ''}
@@ -288,8 +290,14 @@ function screenMonth(ym) {
         <span class="badge s-later">다음: ${next.slice(0, 4) > ym.slice(0, 4) ? '내년 ' : ''}${shortMonth(next)}</span></a>`;
     }
   }
-  if (!bills.length) html += `<p class="muted">${isNow ? '아직 등록한 항목이 없어요.' : '이 달에는 기록한 항목이 없어요.'}</p>`;
-  html += '<a class="btn ghost" href="#/bill/new">+ 새 항목 등록</a>';
+  if (empty) html += `<div class="card"><p class="lead">아직 넣은 공과금이 없어요.</p>
+    <p>매달 나가는 돈(전기·수도·휴대폰 같은 것)을 하나씩 넣어 두면, 이 화면에서 나갔는지 한눈에 봐요.</p>
+    <p class="hint">청구서나 은행 앱을 옆에 두면 쉬워요. 모르는 칸은 비워 둬도 돼요.</p></div>
+    <a class="btn" href="#/bill/new">+ 첫 공과금 넣기</a>`;
+  else {
+    if (!bills.length) html += `<p class="muted">${isNow ? '아직 등록한 항목이 없어요.' : '이 달에는 기록한 항목이 없어요.'}</p>`;
+    html += '<a class="btn ghost" href="#/bill/new">+ 새 항목 등록</a>';
+  }
   html += `<div class="scam"><b>잠깐!</b> "전기가 곧 끊긴다, 기프트카드로 지금 내라"는 전화는 <b>사기</b>예요.
     전화를 끊고 이 화면에서 "나감"인지 먼저 확인하세요. 진짜 회사는 기프트카드를 요구하지 않아요.</div>`;
   render(isNow ? '이번 달 한눈에' : monthLabel(ym), html, isNow ? 'home' : 'history');
@@ -586,7 +594,7 @@ function amountTableHtml(months) {
     const sts = billsIn(m).map(b => statusOf(b, m));
     const missed = sts.filter(x => x.key === 'missed').length, chk = sts.filter(x => x.before).length;
     // 모르는 칸이 있으면 0 이라고 하지 않는다: 이번 달은 '아직', 확인할 것만 있으면 '확인', 금액이 하나도 없으면 '—'(지안 12-26)
-    const notes = `${missed ? `<small>${missed}개 빠짐</small>` : ''}${chk ? `<small>${chk}개 확인</small>` : ''}`;
+    const notes = `${missed ? `<small>${missed}개 빠짐</small>` : ''}${chk ? `<small class="chk">${chk}개 확인</small>` : ''}`;
     if (!t) return m === thisMonth() ? `<td class="wait">아직${notes}</td>` : `<td class="${chk ? 'wait' : 'none'}">—${notes}</td>`;
     return `<td>${Math.round(t).toLocaleString('en-US')}${notes}</td>`;
   };

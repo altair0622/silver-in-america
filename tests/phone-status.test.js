@@ -169,5 +169,5 @@ test('달별 금액 표: 앱에 넣기 전 날짜는 "확인", 합계는 $0 대�
   assert.equal(hs.checks[nov], 1);
   const page = render({ ...st, bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history' });
   assert.ok(!page.includes('$0'), 'no $0 total');
-  assert.match(page, /—<small>1개 확인<\/small>/);
+  assert.match(page, /—<small class="chk">1개 확인<\/small>/);
 });

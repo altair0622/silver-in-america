@@ -206,6 +206,7 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .bill:focus-visib
 .relink { border: 2px solid var(--bad); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: var(--surface); }
 .relink p { margin: 0 0 8px; }
 .amounts tfoot td small { display: block; font-size: .75rem; color: var(--bad); }
+.amounts tfoot td small.chk { color: var(--wait); } /* '확인'은 빠짐(빨강)이 아니라 확인 색(지안 12-27) */
 
 .big-q { font-size: 1.35rem; line-height: 1.5; margin: 0 0 8px; }
 

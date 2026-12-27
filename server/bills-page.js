@@ -51,7 +51,7 @@ body { padding-bottom:84px; }
 .tabs a.on { color:var(--accent); box-shadow:inset 0 3px 0 var(--accent); }
 .twrap { overflow-x:auto; } table.amt { border-collapse:collapse; width:100%; font-size:.85rem; }
 .amt th, .amt td { padding:6px 4px; border-bottom:1px solid var(--surface); text-align:right; white-space:nowrap; }
-.amt th:first-child { text-align:left; white-space:normal; min-width:6.5em; position:sticky; left:0; background:var(--bg); z-index:1; } .amt th small { display:block; color:var(--muted); font-weight:400; } .amt td small { display:block; color:var(--muted); font-weight:400; font-size:.75rem; }
+.amt th:first-child { text-align:left; white-space:normal; min-width:6.5em; position:sticky; left:0; background:var(--bg); z-index:1; } .amt th small { display:block; color:var(--muted); font-weight:400; } .amt td small { display:block; color:var(--muted); font-weight:400; font-size:.75rem; } .amt td small.chk { color:var(--warn); font-weight:700; }
 .amt tr.grp th, .amt tr.grp td { background:var(--surface); text-align:left; padding-top:8px; } .amt tfoot td, .amt tfoot th { font-weight:800; border-top:2px solid var(--muted); }
 .amt .c-none { color:var(--muted); } .amt .c-missed { color:var(--bad); font-weight:700; } .amt .c-wait { color:var(--muted); }
 .ydetail { background:var(--surface); border-radius:10px; padding:10px 12px; margin:12px 0; line-height:1.7; } .ydetail span { white-space:nowrap; margin-right:10px; }`;
@@ -188,8 +188,8 @@ function historyHtml(st, home, link, view, pickM) {
   }
   // 모르는 칸이 있으면 $0 이라고 하지 않는다(지안 12-26): 이번 달 '아직', 확인할 것만 있으면 '확인', 금액이 하나도 없으면 '—'
   const tot = (t, i) => { const c = hs.checks?.[i] || 0;
-    if (t) return `${whole(t)}${c ? `<small>${c}개 확인</small>` : ''}`;
-    return i === hs.totals.length - 1 ? '아직' : `—${c ? `<small>${c}개 확인</small>` : ''}`; };
+    if (t) return `${whole(t)}${c ? `<small class="chk">${c}개 확인</small>` : ''}`;
+    return i === hs.totals.length - 1 ? '아직' : `—${c ? `<small class="chk">${c}개 확인</small>` : ''}`; };
   h += `</tbody><tfoot><tr><th>합계</th>${hs.totals.map((t, i) => `<td>${tot(t, i)}</td>`).join('')}</tr></tfoot></table></div>`;
   h += '<p class="muted" style="font-size:.9rem">"확인"은 앱에 넣기 전 날짜라 나갔는지 모르는 칸이에요. 이번 달 합계는 아직 안 나간 항목을 빼고 셌어요. 금액 고치기·달마다 자세히는 PC 앱에서 해요.</p>';
   return h;
