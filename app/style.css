@@ -89,6 +89,10 @@ p { margin: 8px 0; }
 
 .summary { display: flex; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
 .summary span { padding: 4px 12px; border-radius: 999px; font-weight: 700; }
+/* 확인까지 넷이면 폰 폭에서 한 개만 아래로 떨어지지 않게 두 줄 두 칸(12-27 다시 보기) */
+.summary.four { display: grid; grid-template-columns: 1fr 1fr; }
+.summary.four span { text-align: center; }
+@media (min-width: 521px) { .summary.four { grid-template-columns: repeat(4, auto); justify-content: start; } }
 
 .month-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .month-nav strong { font-size: 1.25rem; white-space: nowrap; }

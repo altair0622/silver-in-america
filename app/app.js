@@ -250,7 +250,7 @@ function screenMonth(ym) {
   </div>`;
   // 아무것도 안 넣은 첫 화면엔 0 세 개 대신 무엇부터 할지(12-27 다시 보기)
   const empty = isNow && !activeBills().length;
-  if (!empty) html += `<div class="summary">
+  if (!empty) html += `<div class="summary${counts.check ? ' four' : ''}">
     <span class="s-paid">✓ 나감 ${counts.paid}</span>
     <span class="s-wait">○ 아직 ${counts.wait}</span>
     ${counts.check ? `<span class="s-wait">○ 확인 ${counts.check}</span>` : ''}
