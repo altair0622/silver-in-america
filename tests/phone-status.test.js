@@ -156,6 +156,7 @@ test('지난 기록: 금액이 없으면 "전부 보기" 막대·"합계 $0"을 
   const st = { ...build(none, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' };
   const all = render(st, { tab: 'history', y: 'all', m: '0' });
   assert.ok(!/합계 \$0/.test(all) && !/class="ycol/.test(all), 'no bars / $0');
+  assert.ok(!all.includes('전부 보기'), 'no toggle when nothing to toggle');
   const some = { ...none, bills: [...none.bills, { id: 'w', vendor: '', kind: '수도', method: 'auto', dueDay: 9, amountMin: 50, amountMax: 50 }] };
   const all2 = render({ ...build(some, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history', y: 'all', m: '1' });
   assert.match(all2, /적어 둔 것만 더해 \$50/);

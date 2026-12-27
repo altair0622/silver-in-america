@@ -76,7 +76,8 @@ function yearHtml(yr, link, view, pickM) {
   const anyAmt = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
   const avgLead = full => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
     : yr.noAmt?.length ? `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)}</p>` : `<p class="lead">${full}</p>`;
-  let h = `<h2 id="year">앞으로 1년</h2><div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>`;
+  const amtAny = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
+  let h = `<h2 id="year">앞으로 1년</h2>` + (amtAny ? `<div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>` : '');
   if (view === 'big') {
     h += avgLead(`매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span>`);
     const max = Math.max(1, ...rows.map(r => r.g.big));

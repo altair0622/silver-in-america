@@ -623,7 +623,8 @@ function yearBarsHtml() {
   const nm = b => esc(billName(b).split(/\s+/)[0]);
   const all = db.yearView === 'all';
   const seg = (k, t) => `<button type="button" data-yview="${k}" aria-pressed="${(db.yearView === 'all') === (k === 'all')}">${t}</button>`;
-  let h = '<h2>앞으로 1년</h2>' + `<div class="seg" role="group" aria-label="1년 보기 모양">${seg('big', '큰돈만')}${seg('all', '전부 보기')}</div>`;
+  // 금액이 하나도 없으면 두 모양이 똑같으니 고르는 단추를 안 보인다(12-27 다시 보기)
+  let h = '<h2>앞으로 1년</h2>' + (rows.some(r => r.parts.length) ? `<div class="seg" role="group" aria-label="1년 보기 모양">${seg('big', '큰돈만')}${seg('all', '전부 보기')}</div>` : '');
   const H = 200; // 막대 최대 높이(px)
   // 금액을 하나도 안 적었으면 $0 이라고 하지 않는다. 일부만 적었으면 적은 것만 더했다고 밝힌다(태오 12-26)
   const anyAmt = rows.some(r => r.parts.length);
