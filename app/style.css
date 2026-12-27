@@ -168,6 +168,7 @@ p { margin: 8px 0; }
   font-family: "Nanum Pen Script", "Gaegu", cursive; font-size: 1.15rem;
 }
 .family-note small { display: block; color: var(--muted); font-size: .75rem; }
+.family-note small.ex { font-family: system-ui, sans-serif; font-size: .8rem; margin-bottom: 6px; font-weight: 700; }
 
 .sample-banner { background: var(--wait-bg); color: var(--wait); border-radius: 12px; padding: 8px 16px; font-size: .9rem; }
 

@@ -221,7 +221,9 @@ function render(title, html, tab) {
 
 function familyNoteHtml() {
   if (!db.familyNote) return '';
-  return `<div class="family-note">${esc(db.familyNote)}${db.familyName ? `<small>— ${esc(db.familyName)}</small>` : ''}</div>`;
+  // 샘플일 때는 진짜 내게 온 말로 읽히지 않게 '예시'라고 밝힌다(12-27 다시 보기)
+  const ex = db.sample ? '<small class="ex">예시 — 가족이 설정에서 이런 한마디를 남길 수 있어요</small>' : '';
+  return `<div class="family-note">${ex}${esc(db.familyNote)}${db.familyName ? `<small>— ${esc(db.familyName)}</small>` : ''}</div>`;
 }
 const sampleBanner = () => db.sample ? `<p class="sample-banner">지금은 연습용 샘플 자료예요. 다 둘러보셨으면 지우고 실제 항목을 넣으세요.
   <button type="button" class="btn ghost small-btn" data-clear-sample>샘플 지우고 시작하기</button></p>` : '';
@@ -242,7 +244,7 @@ function screenMonth(ym) {
   // 앱에 넣기 전 날짜(before)는 "아직"이 아니라 "나갔는지 모름" — 따로 센다(태오 12-26)
   const st = new Map(bills.map(b => { const s = statusOf(b, ym); counts[s.before ? 'check' : s.key]++; return [b.id, s]; }));
 
-  let html = familyNoteHtml() + sampleBanner();
+  let html = sampleBanner() + familyNoteHtml(); // 샘플 안내가 먼저(12-27)
   html += `<div class="month-nav">
     ${ym > firstMonth() ? `<a class="btn ghost small-btn" href="#/month/${addMonths(ym, -1)}">◀ 이전</a>` : '<span class="spacer"></span>'}
     <strong>${monthLabel(ym)}</strong>
