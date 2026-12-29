@@ -113,12 +113,14 @@ function statusOfRepeat(bill, ym) {
     return { key: 'paid', label: '✓ 나감', payment: { ...last, amount: pays.some(p => p.amount != null) ? total : null },
       count: n > 1 ? `${n}번 모두` : '' };
   }
-  const next = dates[k];
-  const deadline = addDays(next, db.graceDays);
   const now = today();
   const frac = n > 1 ? ` (${k}/${n})` : '';
   const days = [...pays.slice(0, k).map(p => `${dayLabel(p.paidDate)} 나감`), ...dates.slice(k).map(d => `${dayLabel(d)} 예정`)].join(' · ');
-  if (now <= deadline || (bill.addedOn && next < bill.addedOn)) return { key: 'wait', label: `○ 아직${frac}`, detail: days };
+  // 앱에 넣기 전 회차는 앱이 모른다 → 남은 회차가 다 그렇면 '확인', 아니면 넣은 뒤 첫 회차로 마감을 본다(12-28 밤 점검)
+  const next = dates.slice(k).find(d => !bill.addedOn || d >= bill.addedOn);
+  if (!next) return { key: 'wait', label: `○ 확인해 주세요${frac}`, before: true, detail: `${days} · 앱에 넣기 전 날짜` };
+  const deadline = addDays(next, db.graceDays);
+  if (now <= deadline) return { key: 'wait', label: `○ 아직${frac}`, detail: days };
   return { key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(next)} 예정이었어요 · ${days}` };
 }
 
@@ -141,8 +143,10 @@ const homeName = () => db.homes.find(h => h.id === db.home)?.name || '';
 const activeBills = () => db.bills.filter(b => b.active !== false && inHome(b));
 // 등록한 달(since) 이전은 기록 대상이 아니다 — '안 나감'으로 세지 않는다
 // 석 달마다·해마다 항목은 낼 달에만 그 달 목록에 든다
-const billsIn = ym => activeBills().filter(b => (!b.since || b.since <= ym) && L.isDueMonth(b, ym));
-const firstMonth = () => activeBills().reduce((m, b) => (b.since && b.since < m ? b.since : m), thisMonth());
+// 목록에서 뺀 항목도 그 달에 나간 기록이 있으면 그 달에는 보인다("지난 기록은 남아요" — 12-28 밤 점검)
+const billsIn = ym => db.bills.filter(b => inHome(b) && (b.active !== false ? (!b.since || b.since <= ym) && L.isDueMonth(b, ym) : paymentsFor(b.id, ym).length > 0));
+const firstMonth = () => db.bills.filter(b => inHome(b) && (b.active !== false || db.payments.some(p => p.billId === b.id)))
+  .reduce((m, b) => { const s = b.active !== false ? b.since : db.payments.filter(p => p.billId === b.id).map(p => p.month).sort()[0]; return s && s < m ? s : m; }, thisMonth());
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 // 고른 묶음(통장·카드별 / 종류별)으로 나눈다. 묶음 안은 예정일 순.
@@ -252,7 +256,7 @@ function screenMonth(ym) {
   </div>`;
   // 아무것도 안 넣은 첫 화면엔 0 세 개 대신 무엇부터 할지(12-27 다시 보기)
   const empty = isNow && !activeBills().length;
-  if (!empty) html += `<div class="summary${counts.check ? ' four' : ''}">
+  if (!empty && bills.length) html += `<div class="summary${counts.check ? ' four' : ''}">
     <span class="s-paid">✓ 나감 ${counts.paid}</span>
     <span class="s-wait">○ 아직 ${counts.wait}</span>
     ${counts.check ? `<span class="s-wait">○ 확인 ${counts.check}</span>` : ''}
@@ -297,7 +301,8 @@ function screenMonth(ym) {
     <p class="hint">청구서나 은행 앱을 옆에 두면 쉬워요. 모르는 칸은 비워 둬도 돼요.</p></div>
     <a class="btn" href="#/bill/new">+ 첫 공과금 넣기</a>`;
   else {
-    if (!bills.length) html += `<p class="muted">${isNow ? '아직 등록한 항목이 없어요.' : '이 달에는 기록한 항목이 없어요.'}</p>`;
+    // 항목은 있는데 이번 달 낼 차례가 없을 때 '등록한 항목이 없어요'라고 하지 않는다(12-28 밤 점검)
+    if (!bills.length) html += `<p class="muted">${isNow ? '이번 달에 나갈 항목은 없어요.' : '이 달에는 기록한 항목이 없어요.'}</p>`;
     html += '<a class="btn ghost" href="#/bill/new">+ 새 항목 등록</a>';
   }
   html += `<div class="scam"><b>잠깐!</b> "전기가 곧 끊긴다, 기프트카드로 지금 내라"는 전화는 <b>사기</b>예요.
@@ -335,6 +340,9 @@ function screenCheck(billId, ym) {
   if (!b) return go('#/');
   const s = statusOf(b, ym);
   const p = s.payment;
+  // 취소할 때 지울 '진짜' 기록 — 2주마다는 status 가 합친 사본을 주므로 그 달 마지막 기록을 찾는다(12-28 밤 점검)
+  const recs = paymentsFor(b.id, ym).sort((x, y) => String(x.paidDate).localeCompare(String(y.paidDate)));
+  const lastRec = recs[recs.length - 1];
   let html = `<p class="muted">${monthLabel(ym)} · ${esc(accountText(accountOf(b.accountId)))}</p>
     <h2>${esc(billName(b))} <span class="badge s-${s.key}">${s.label}</span></h2>
     <p>${b.vendor ? `${esc(b.vendor)} · ` : ''}${esc(L.kindGroup(b.kind).label)} · ${cadenceText(b)} · ${esc(amountText(b))} · ${METHODS[b.method] || ''}</p>`;
@@ -359,10 +367,13 @@ function screenCheck(billId, ym) {
       ${p.note ? `<p>메모: ${esc(p.note)}</p>` : ''}</div>
       <button class="btn danger" id="undo">"나감" 취소하기</button>`;
   } else {
+    if (lastRec) html += `<div class="card"><b>${Number(ym.slice(5))}월 나간 기록: ${recs.map(r => dayLabel(r.paidDate)).join(', ')}</b></div>
+      <button class="btn ghost" id="undo">마지막 기록(${dayLabel(lastRec.paidDate)}) 취소하기</button>`;
     // 날짜를 미리 넣지 않는다 — 그냥 누르면 안 나간 것도 '나감'이 되므로(서연 12-24). 날짜는 "12월 5일" 모양으로
-    const last = ym === thisMonth() ? Number(today().slice(8)) : daysInMonth(ym);
-    const dayOpts = Array.from({ length: last }, (_, i) => last - i)
-      .map(n => `<option value="${ym}-${String(n).padStart(2, '0')}">${Number(ym.slice(5))}월 ${n}일</option>`).join('');
+    // 지난 달 항목은 다음 달 초에 늦게 나가기도 한다(말일 예정·수표) → 그 달 1일부터 오늘까지(달 끝 뒤 40일까지)(12-28 밤 점검)
+    const end = ym === thisMonth() ? today() : [today(), addDays(`${ym}-${String(daysInMonth(ym)).padStart(2, '0')}`, 40)].sort()[0];
+    const dates = []; for (let d = end; d >= `${ym}-01`; d = addDays(d, -1)) dates.push(d);
+    const dayOpts = dates.map(d => `<option value="${d}">${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일</option>`).join('');
     html += `<form id="f">
       <label for="d">언제 나갔나요?</label>
       <select id="d" required><option value="">날짜를 골라 주세요</option>${dayOpts}</select>
@@ -424,7 +435,7 @@ function screenCheck(billId, ym) {
   const undo = document.getElementById('undo');
   if (undo) undo.onclick = () => {
     if (!confirm('"나감" 표시를 취소할까요?')) return;
-    db.payments = db.payments.filter(x => x !== p);
+    db.payments = db.payments.filter(x => x !== lastRec);
     save(); screenCheck(billId, ym);
   };
 }
@@ -688,7 +699,7 @@ function screenHistory() {
   for (let ym = addMonths(now, -1); ym >= firstMonth(); ym = addMonths(ym, -1)) list.push(ym);
 
   let html = activeBills().length ? yearBarsHtml() : '';
-  if (activeBills().length && months.length > 1) {
+  if (db.bills.some(b => inHome(b) && (b.active !== false || db.payments.some(p => p.billId === b.id))) && months.length > 1) {
     const sp = (n, t) => `<button type="button" data-span="${n}" aria-pressed="${span === n}">${t}</button>`;
     html += groupSwitchHtml() + '<h2>달별 금액</h2>'
       + `<div class="seg" role="group" aria-label="기간">${sp(6, '6개월 보기')}${sp(12, '1년 보기')}</div>`;
@@ -706,12 +717,13 @@ function screenHistory() {
   html += list.length ? '<p class="muted">달을 누르면 그 달 기록을 볼 수 있어요.</p>'
                       : '<p class="muted">아직 지난 기록이 없어요. 다음 달부터 여기에 쌓여요.</p>';
   for (const ym of list) {
-    const c = { paid: 0, missed: 0, check: 0 };
-    billsIn(ym).forEach(b => { const s = statusOf(b, ym); const k = s.before ? 'check' : s.key; if (k in c) c[k]++; });
-    // 확인할 것이 남은 달은 '모두 나감'이라고 하지 않는다(지안 12-26)
-    const badge = c.missed ? '<span class="badge s-missed">! 확인 필요</span>' : c.check ? `<span class="badge s-wait">○ 확인 ${c.check}</span>` : '<span class="badge s-paid">✓ 모두 나감</span>';
+    const c = { paid: 0, missed: 0, check: 0, wait: 0 };
+    billsIn(ym).forEach(b => { const s = statusOf(b, ym); c[s.before ? 'check' : s.key]++; });
+    // 확인할 것이나 아직 기다리는 것이 남은 달은 '모두 나감'이라고 하지 않는다(지안 12-26, 12-28 밤 점검: 말일 예정은 다음 달 초까지 '아직')
+    const badge = c.missed ? '<span class="badge s-missed">! 확인 필요</span>' : c.check ? `<span class="badge s-wait">○ 확인 ${c.check}</span>`
+      : c.wait ? `<span class="badge s-wait">○ 아직 ${c.wait}</span>` : '<span class="badge s-paid">✓ 모두 나감</span>';
     html += `<a class="bill ${c.missed ? 'missed' : ''}" href="#/month/${ym}">
-      <div class="who"><b>${monthLabel(ym)}</b><span>나감 ${c.paid} · 안 나감 ${c.missed}${c.check ? ` · 확인 ${c.check}` : ''}</span></div>
+      <div class="who"><b>${monthLabel(ym)}</b><span>나감 ${c.paid} · 안 나감 ${c.missed}${c.wait ? ` · 아직 ${c.wait}` : ''}${c.check ? ` · 확인 ${c.check}` : ''}</span></div>
       ${badge}</a>`;
   }
   render('지난 기록', html, 'history');

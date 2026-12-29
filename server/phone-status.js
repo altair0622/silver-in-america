@@ -48,7 +48,8 @@ function build(copy, txs, today) {
     const frac = n > 1 ? ` (${k}/${n})` : '';
     const base = { id: b.id, name: billName(b), vendor: b.vendor || '', group: L.kindGroup(b.kind).label, home: homeOf(b), homeId: homeId(b) };
     if (k >= n) return { ...base, key: 'paid', label: '✓ 나감', detail: `${dayLabel(pays[pays.length - 1].paidDate)} 나감${n > 1 ? ` (${n}번 모두)` : ''}` };
-    const due = b.every ? dates[k] : L.dueDate(b, ym);
+    // 2주마다: 앱에 넣기 전 회차는 건너뛰고 넣은 뒤 첫 회차로 본다(앱과 같게, 12-28 밤 점검). 남은 회차가 다 넣기 전이면 아래에서 '확인'
+    const due = b.every ? (dates.slice(k).find(d => !b.addedOn || d >= b.addedOn) || dates[k]) : L.dueDate(b, ym);
     const wait = b.method === 'check' ? Math.max(grace, L.CHECK_WAIT_DAYS) : grace;
     const deadline = L.addDays(due, wait);
     if (b.method === 'check' && L.checkCandidates(b, ym, txs, { graceDays: grace, last4: last4Of(b.accountId) }).filter(t => !used.has(t.id)).length) {
