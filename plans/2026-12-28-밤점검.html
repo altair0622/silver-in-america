@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>다시 정리 — 처음 쓰는 길 밤 점검 (12-28)</title>
+<style>
+body{font:17px/1.6 system-ui,"Malgun Gothic",sans-serif;max-width:760px;margin:0 auto;padding:20px;color:#1d1d1f;background:#fafaf7}
+h1{font-size:1.3rem;margin:.2em 0}h2{font-size:1.05rem;margin:1.6em 0 .4em;border-left:4px solid #1f5e4b;padding-left:8px}
+.sub{color:#666;font-size:.9rem}table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{border-bottom:1px solid #ddd;padding:6px 4px;text-align:left;vertical-align:top}
+.ok{color:#1e6b3a;font-weight:700}.no{color:#8a5a00;font-weight:700}code{font-size:.85em}
+@media (prefers-color-scheme:dark){body{background:#151515;color:#eee}.sub{color:#aaa}td,th{border-color:#333}.ok{color:#8fd6a4}.no{color:#f0c674}}
+</style></head><body>
+<h1>다시 정리 — 처음 쓰는 길 밤 점검</h1>
+<p class="sub">silver-in-america · 2026-12-28 밤 · 도윤 (손일은 Sonnet 하위 에이전트, 결과는 도윤이 코드·화면으로 다시 확인) · 예시 자료만, 금액·은행 자료 없음</p>
+
+<h2>무엇을</h2>
+<p>운영 중인 예시판(GitHub Pages)을 처음 쓰는 사람이 지나는 길대로 밟았습니다. 샘플 지우기 → 첫 항목 → 넣었어요 → 이번 달 → 확인 → 고치기·그만 보기 → 지난 기록 → 설정 순서입니다. 다시 일어나는 버그만 고쳤고, 고친 것마다 시험을 붙였습니다. 예시판에는 <b>v52</b>로 반영했습니다(61200a3).</p>
+
+<h2>찾은 것 · 고친 것 · 안 고친 것</h2>
+<table>
+<tr><th>#</th><th>찾은 것</th><th>결과</th></tr>
+<tr><td>1</td><td>2주마다 항목에서 "나감" 취소를 눌러도 기록이 지워지지 않음. 일부만 나간 달은 취소 단추가 아예 없음</td><td class="ok">고침 — 그 달 마지막 실제 기록을 지움, 일부만 나간 달에도 "마지막 기록 취소하기"</td></tr>
+<tr><td>2</td><td>지난 기록 "달마다 자세히"에서 말일 예정이 아직 기다리는 중인데 "✓ 모두 나감"으로 보임</td><td class="ok">고침 — "아직 N" 수와 "○ 아직 N" 딱지</td></tr>
+<tr><td>3</td><td>2주마다 항목: 앱에 넣기 전 회차를 "아직"으로 보이고 확인 칸에 안 셈. 넣은 뒤 회차가 지나도 "안 나감"이 안 됨(폰도)</td><td class="ok">고침 — 넣기 전 회차만 남으면 "확인해 주세요", 아니면 넣은 뒤 첫 회차로 마감(앱·폰 /bills 같게)</td></tr>
+<tr><td>4</td><td>항목을 "그만 보기" 하면 그 항목의 지난 기록이 지난 기록·지난 달 화면에서 사라짐("지난 기록은 남아요"라고 해 놓고)</td><td class="ok">고침 — 기록이 있는 달에는 보임</td></tr>
+<tr><td>5</td><td>해마다·석 달마다 항목만 있고 이번 달 차례가 아니면 "아직 등록한 항목이 없어요"와 0·0·0</td><td class="ok">고침 — "이번 달에 나갈 항목은 없어요", 0 칩 숨김</td></tr>
+<tr><td>6</td><td>지난 달 확인 화면에서 날짜를 그 달 안에서만 고를 수 있음. 말일 예정이나 수표처럼 다음 달 초에 나간 날을 못 적음</td><td class="ok">고침 — 그 달 1일부터 오늘까지(달 끝 뒤 40일까지)</td></tr>
+<tr><td>7</td><td>말일 예정·수표 항목이 다음 달로 넘어가서 안 나가면, 이번 달 화면과 폰에는 "안 나감"이 안 뜸(지난 달 화면에만 뜸)</td><td class="no">안 고침 — 이번 달 화면에 지난 달 것을 보일지는 앱 모양을 바꾸는 일이라 머리말 <code>결정:</code>에 올림</td></tr>
+<tr><td>8</td><td>은행 연결 상태에서 자동으로 맞춘 "나감"을 취소해도 다시 열면 같은 거래로 또 맞춤(추정)</td><td class="no">안 고침 — 은행 연결이 있어야 재현됨. 예시판에서는 재현 불가. 대표 귀국 뒤 PC 앱에서 확인</td></tr>
+</table>
+
+<h2>실제로 어떻게</h2>
+<ol>
+<li>Sonnet 하위 에이전트가 코드를 읽고, 가짜 화면에 app.js를 올려 8건을 다시 일으켜 봤습니다(파일 수정 없음).</li>
+<li>도윤은 그동안 브라우저(375px)에서 같은 길을 밟았습니다. 이때 #3을 따로 찾았습니다. 오늘 넣은 2주마다 항목이 "확인" 대신 "아직 (0/2)"로 보였습니다.</li>
+<li>8건 모두 코드에서 원인 줄을 확인했습니다. 앱 모양을 바꾸지 않는 6건만 고쳤습니다.</li>
+<li>에이전트의 가짜 화면을 <code>tests/app-harness.js</code>로 옮기고 <code>tests/app.test.js</code>에 시험 6개를 만들었습니다. <b>고치기 전 코드에서는 6개 모두 실패, 고친 뒤에는 모두 통과</b>하는 것을 확인했습니다. 전체 시험은 59개 통과입니다.</li>
+<li>브라우저로 다시 걸어 확인했습니다. 2주마다 항목이 "확인해 주세요 (1/2)"로 바뀌고 확인 칸에 1이 되며, 취소 단추도 나옵니다. 화면 오류는 0건입니다.</li>
+<li>커밋 → 푸시 → Pages에서 v52 반영을 확인했습니다.</li>
+</ol>
+
+<h2>어긋난 곳</h2>
+<ul>
+<li>폰 /bills는 코드만 고쳤습니다. 폰 알림 서버는 대표 귀국 뒤 다시 켜기로 했으니 실제 폰 화면은 아직 그대로입니다.</li>
+<li>#6은 "버그"와 "모양 바꾸기" 사이에 있습니다. 날짜 고르기 목록만 넓힌 것이라 고쳤고, 되돌리려면 <code>screenCheck</code>의 날짜 범위만 바꾸면 됩니다.</li>
+<li>2주마다 항목에서 일부만 나간 달의 날짜 줄은 "12월 28일 나감 · 12월 26일 예정"처럼 순서가 어색합니다. 동작은 맞아서 고치지 않았습니다.</li>
+</ul>
+
+<h2>다음</h2>
+<ul>
+<li>대표 결정: 지난 달에 안 나간 것을 이번 달 화면 위에 한 줄로 보일지(#7).</li>
+<li>대표 귀국 뒤: 은행 연결 상태에서 #8 재현, 폰 알림 서버 다시 켜기.</li>
+</ul>
+</body></html>
