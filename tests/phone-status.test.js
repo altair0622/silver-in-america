@@ -172,3 +172,15 @@ test('달별 금액 표: 앱에 넣기 전 날짜는 "확인", 합계는 $0 대�
   assert.ok(!page.includes('$0'), 'no $0 total');
   assert.match(page, /—<small class="chk">1개 확인<\/small>/);
 });
+
+test('폰에도 지난 달 안 나감 한 줄 — 은행에서 맞으면·넣기 전 날짜면·0건이면 안 보임', () => {
+  const c = { graceDays: 3, accounts: [{ id: 'a1', last4: '1111' }], payments: [],
+    bills: [{ id: 'pw', vendor: 'Georgia Power', kind: '전기', method: 'auto', dueDay: 31, accountId: 'a1', since: '2026-12', addedOn: '2026-12-01' },
+      { id: 'wt', vendor: 'City Water', kind: '수도', method: 'auto', dueDay: 2, accountId: 'a1', since: '2026-12', addedOn: '2026-12-10' }] };
+  const r = build(c, [], '2027-01-05');
+  assert.deepEqual(r.prevMissed.map(i => i.name), ['전기']);
+  const html = render({ ...r, bankOk: true, at: '2027-01-05T14:00:00Z' });
+  assert.match(html, /지난 달 안 나감 1 — 눌러서 보기/);
+  assert.equal(build(c, [tx('p9', '2026-12-31', 'GEORGIA POWER BILL', 120)], '2027-01-05').prevMissed.length, 0);
+  assert.doesNotMatch(render({ ...build({ ...c, bills: [c.bills[1]] }, [], '2027-01-05'), bankOk: true, at: '2027-01-05T14:00:00Z' }), /지난 달 안 나감/);
+});

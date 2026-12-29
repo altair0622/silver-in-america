@@ -262,6 +262,11 @@ function screenMonth(ym) {
     ${counts.check ? `<span class="s-wait">○ 확인 ${counts.check}</span>` : ''}
     <span class="s-missed">! 안 나감 ${counts.missed}</span>
   </div>`;
+  // 지난 달에 안 나간 것(말일 예정·수표가 다음 달로 넘어간 것)은 이번 달 화면에 한 줄로(지안 12-29 AI 결정 — 되돌리려면 이 줄 빼기)
+  // 지난 달 화면과 같은 판정: 앱에 넣기 전 날짜·기다리는 중인 수표는 세지 않는다(모르는 것은 '안 나감'이라 하지 않음)
+  const pm = addMonths(ym, -1);
+  const prevMissed = isNow && pm >= firstMonth() ? billsIn(pm).filter(b => statusOf(b, pm).key === 'missed').length : 0;
+  if (prevMissed) html += `<a class="btn ghost prev-missed" href="#/month/${pm}">! 지난 달 안 나감 ${prevMissed} — 눌러서 보기</a>`;
   if (counts.missed) html += '<p class="lead bad">빨간 항목을 눌러 이유를 보세요.</p>';
   else if (bills.length && counts.wait === 0 && counts.check === 0) html += '<p class="lead ok">이번 달 모두 나갔어요.</p>';
   if (isNow) html += relinkHtml() + todosHtml();

@@ -132,7 +132,7 @@ function render(st, q) {
   const tab = ['history', 'list'].includes(get('tab')) ? get('tab') : 'now';
   const link = over => { const p = { tab: tab === 'now' ? null : tab, home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
   const mine = i => !home || !i.homeId || i.homeId === home;
-  st = { ...st, items: st.items.filter(mine), later: (st.later || []).filter(mine) };
+  st = { ...st, items: st.items.filter(mine), later: (st.later || []).filter(mine), prevMissed: (st.prevMissed || []).filter(mine) };
   const c = { paid: 0, pick: 0, wait: 0, missed: 0, check: 0 };
   for (const i of st.items) c[i.before ? 'check' : i.key]++; // 앱에 넣기 전 날짜는 '아직'이 아니라 '확인'(태오 12-26)
   // 집이 둘 이상 섞여 있으면 카드마다 어느 집인지 작게(대표 12-17 가정 나누기)
@@ -152,6 +152,8 @@ function render(st, q) {
   } else if (st.items.length) {
     h += '<div class="calm"><p class="big">✓ 늦은 것 없어요</p><p>예정일이 지났는데 안 나간 건 없어요.</p></div>';
   }
+  // 지난 달 안 나감 한 줄(지안 12-29) — 0건이면 안 보임
+  if (st.prevMissed.length) h += `<p class="bad"><a href="${link({ tab: 'history', m: null })}">! 지난 달 안 나감 ${st.prevMissed.length} — 눌러서 보기</a> <span class="muted">(${st.prevMissed.map(i => esc(i.name)).join(', ')})</span></p>`;
   if (c.pick) h += `<h2>확인해 주세요</h2><ul>${of('pick').map(row).join('')}</ul>`;
   const rest = [...of('wait'), ...of('paid')];
   if (rest.length) {

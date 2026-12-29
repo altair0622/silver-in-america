@@ -67,3 +67,18 @@ test('지난 달 확인 화면에서 다음 달 초에 늦게 나간 날도 고�
   assert.equal(opts[0], '2027-01-02');
   assert.ok(opts.includes('2026-12-01'));
 });
+
+test('지난 달에 안 나간 것은 이번 달 화면에 한 줄 — 0건이면 안 보이고, 모르는 것·기다리는 수표는 세지 않는다', () => {
+  const a = H('2027-01-05');
+  a.run(base + bill({ dueDay: 31, since: '2026-12', addedOn: '2026-12-01' }) + 'screenMonth(thisMonth())');
+  assert.match(a.view(), /지난 달 안 나감 1 — 눌러서 보기/);
+  assert.ok(a.els.view.innerHTML.includes('href="#/month/2026-12"'));
+  a.run("db.payments.push({billId:'b',month:'2026-12',paidDate:'2027-01-02',amount:null}); screenMonth(thisMonth())");
+  assert.ok(!a.view().includes('지난 달 안 나감'), '나갔으면 줄이 없다');
+  const b = H('2027-01-05'); // 앱에 넣기 전 날짜 → 모름
+  b.run(base + bill({ dueDay: 3, since: '2026-12', addedOn: '2026-12-20' }) + 'screenMonth(thisMonth())');
+  assert.ok(!b.view().includes('지난 달 안 나감'));
+  const c = H('2027-01-05'); // 수표는 한 달 기다린다
+  c.run(base + bill({ dueDay: 20, method: 'check', since: '2026-12', addedOn: '2026-12-01' }) + 'screenMonth(thisMonth())');
+  assert.ok(!c.view().includes('지난 달 안 나감'));
+});

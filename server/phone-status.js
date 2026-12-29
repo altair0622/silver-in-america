@@ -60,6 +60,21 @@ function build(copy, txs, today) {
     if (today <= deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정${how}` };
     return { ...base, key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(due)} 예정이었어요${how}`, reason: WHY[b.method] || WHY.auto };
   });
+  // 지난 달에 안 나간 것(지안 12-29 AI 결정 — 되돌리려면 이 블록과 bills-page 의 prevMissed 줄 빼기).
+  // 지난 달도 은행 거래로 먼저 맞춰 보고, 앱에 넣기 전 날짜·기다리는 중인 수표·수표 후보가 있는 것은 세지 않는다
+  const pm = L.addMonths(ym, -1);
+  const prevBills = (copy.bills || []).filter(b => b.active !== false && (!b.since || b.since <= pm) && L.isDueMonth(b, pm));
+  const prevPays = (copy.payments || []).filter(p => p.month === pm).map(p => ({ billId: p.billId }));
+  const pcount = id => prevPays.filter(p => p.billId === id).length;
+  for (const { bill } of L.matchMonth(prevBills, pm, txs, { graceDays: grace, last4Of, paidCount: pcount, used })) prevPays.push({ billId: bill.id });
+  const prevMissed = prevBills.filter(b => {
+    const dates = L.dueDates(b, pm), k = pcount(b.id);
+    if (k >= (b.every ? dates.length : 1)) return false;
+    const due = b.every ? dates.slice(k).find(d => !b.addedOn || d >= b.addedOn) : L.dueDate(b, pm);
+    if (!due || (b.addedOn && due < b.addedOn)) return false;
+    if (b.method === 'check' && L.checkCandidates(b, pm, txs, { graceDays: grace, last4: last4Of(b.accountId) }).filter(t => !used.has(t.id)).length) return false;
+    return today > L.addDays(due, b.method === 'check' ? Math.max(grace, L.CHECK_WAIT_DAYS) : grace);
+  }).map(b => ({ name: billName(b), homeId: homeId(b) }));
   const order = { missed: 0, pick: 1, wait: 2, paid: 3 };
   items.sort((x, y) => order[x.key] - order[y.key]);
 
@@ -113,7 +128,7 @@ function build(copy, txs, today) {
         : b.amountMax && Number(b.amountMax) !== Number(b.amountMin) ? `${usd(b.amountMin)} ~ ${usd(b.amountMax)}` : usd(b.amountMin),
     }));
   }
-  return { month: ym, today, items, later, counts, homes, years, history, list };
+  return { month: ym, today, items, later, prevMissed, counts, homes, years, history, list };
 }
 
 // 앱이 보낸 목록에서 폰 결과에 필요한 것만 남긴다(메모·가족 한마디는 버린다. 나간 금액은 1년 예상에만 쓴다)
