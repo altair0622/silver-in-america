@@ -91,4 +91,7 @@ function alertFor(v, today) {
 // 금액이 든 자세한 값(bilt-auto.refresh 가 씀, git 제외) — 대표 댁 /bills 의 Bilt 칸에만 쓴다. 알림·로그에는 안 씀
 function readDetail(dataDir) { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-detail.json'), 'utf8')); } catch { return null; } }
 
-module.exports = { read, readAuto, readDetail, judge, alertFor, dayLabel, STALE_DAYS };
+// 화면 설정(git 제외): { money: 금액 화면 켜기, monthlyMerchants } — 없으면 금액 안 보임
+function readView(dataDir) { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-view.json'), 'utf8')) || {}; } catch { return {}; } }
+
+module.exports = { read, readAuto, readDetail, readView, judge, alertFor, dayLabel, STALE_DAYS };

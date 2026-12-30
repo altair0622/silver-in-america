@@ -142,9 +142,25 @@ test('기다리는 환불 목록: 안전한 돈 = 생활비 − 아직 안 들�
   // 환불이 들어오면 두 번 빼지 않는다: 생활비에서 이미 빠졌고, 남은 기다림은 0
   const c = A.compute(ruleW(list), [...base, t('2026-12-20', 'SHOEMART REFUND', -100)], '2026-12-30');
   assert.deepEqual([c.detail.living, c.detail.awaitLeft, c.detail.safe, c.living], [180, 0, 180, 'short']);
-  // 지난 주기에 산 물건의 환불 기다림은 이번 주기 생활비에서 빼지 않는다
+  // 재윤 carryOver: 지난 주기에 산 것도 환불이 안 들어왔으면 지금 주기에서 뺀다
   const d = A.compute(ruleW(list), [...housed, t('2026-12-13', 'GROCER', 300)], '2026-12-30');
-  assert.deepEqual([d.living, d.detail.awaitLeft], ['ok', 0]);
+  assert.deepEqual([d.living, d.detail.awaitLeft], ['tight', 100]);
+});
+
+test('1월 7일 새 주기: 12월에 산 물건 환불이 아직이면 새 주기에서도 빼고, 구매일 뒤 같은 가게 환불이 들어오면 그만큼 덜 뺀다', () => {
+  const list = [{ merchant: 'SHAKECO', amount: 90, status: 'waiting', purchasedOn: '2026-12-07' }];
+  const jan = [t('2026-12-30', 'HOUSING PAYMENT', 1000), t('2026-12-30', 'RENT CHARGE ADJ', -1000), t('2026-12-08', 'SHAKECO', 90),
+    t('2027-01-08', 'HOUSING PAYMENT', 1000), t('2027-01-10', 'GROCER', 300)]; // 새 주기 기준 250
+  const r = A.compute(ruleW(list), jan, '2027-01-12');
+  assert.deepEqual([r.cycleStart, r.detail.living, r.detail.awaitLeft, r.detail.safe, r.living], ['2027-01-07', 300, 90, 210, 'tight']);
+  // 구매일 전의 같은 가게 환불은 이 물건 환불이 아니다
+  assert.equal(A.compute(ruleW(list), [...jan, t('2026-12-01', 'SHAKECO REFUND', -90)], '2027-01-12').detail.awaitLeft, 90);
+  // 구매일 뒤 일부 환불(지난 주기에 들어옴) → 남은 것만 뺌
+  assert.equal(A.compute(ruleW(list), [...jan, t('2026-12-20', 'SHAKECO REFUND', -40)], '2027-01-12').detail.awaitLeft, 50);
+  // 산 줄이 주기 첫날이라 첫날 줄을 뺀 계산에서 빠질 때는 그 계산에서 환불도 안 뺀다(두 번 빠지지 않게)
+  const edge = A.compute(ruleW([{ merchant: 'SHAKECO', amount: 90, status: 'waiting', purchasedOn: '2027-01-07' }]),
+    [...jan.slice(0, 2), t('2027-01-08', 'HOUSING PAYMENT', 1000), t('2027-01-07', 'SHAKECO', 90), t('2027-01-10', 'GROCER', 300)], '2027-01-12');
+  assert.deepEqual([edge.living, edge.edge], ['ok', false]); // 넣으면 390−90=300, 빼면 300 — 같은 답
 });
 
 test('주기 첫날 줄은 재윤이 Bilt 화면으로 적은 합과 같으면 이 주기 것으로 확인', () => {
@@ -156,27 +172,37 @@ test('주기 첫날 줄은 재윤이 Bilt 화면으로 적은 합과 같으면 �
   assert.equal(A.compute({ ...rule, ...seen, checkCases: [{ cycle: '2026-12-07~2027-01-06', living: 1 }] }, lines, '2026-12-30').edge, true);
 });
 
-test('화면 금액: 결론 한 줄·막대·집 대출·카드값·접은 거래, 다시 확인 필요면 결론 숨김', () => {
+test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론 세 가지, 꺼져 있으면 금액 없음', () => {
   const { build } = require('../server/phone-status.js');
   const { render } = require('../server/bills-page.js');
   const st = { ...build({ graceDays: 3, homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
-  const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: 280, safe: 180, awaitLeft: 100, awaitingList: true, housing: 0, housingDates: [], base: 1000, line: 250, pct: 28, need: 70,
-    lines: [{ date: '2026-12-11', name: 'SHOEMART', amount: 100, kind: 'living' }, { date: '2026-12-29', name: 'CAFE', amount: 4, kind: 'pending' }],
-    payments: [{ date: '2026-12-28', amount: 500, side: 'bank', from: 'Some Bank' }, { date: '2026-12-28', amount: 500, side: 'bilt', pending: true }] };
-  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00' })), detail };
+  // 지어낸 거래: 기준 250(예상 집 대출 1000). 매달: PHONECO 찍힘, GYMCO 지난 주기에만(곧 나감), INSURECO 마감 무렵(계산에서 뺌)
+  const monthly = ['PHONECO', 'GYMCO', 'INSURECO'];
+  const txs = [...lastHousing, t('2026-11-12', 'GYMCO', 30), t('2026-11-20', 'GYMCO', 45), t('2026-12-05', 'INSURECO', 20),
+    t('2026-12-10', 'PHONECO', 120), t('2026-12-12', 'SHOEMART', 100), t('2026-12-13', 'GROCER', 40), t('2026-12-29', 'CAFE', 4, { pending: true })];
+  const r = A.compute({ ...rule, livingStatus: {}, awaitingRefunds: [{ merchant: 'SHOEMART', amount: 100, status: 'waiting' }] }, txs, '2026-12-30', 'ok', new Date(), { monthlyMerchants: monthly });
+  const w = r.detail.view;
+  assert.deepEqual([w.safeM, w.safeO, w.upCounted, w.say], [120, 40, 30, 'more']); // GYMCO 는 작은 쪽(30), INSURECO 는 1/5 예정 → 마감 이틀 안이라 뺌
+  assert.ok(Math.abs(w.safeM + w.upCounted + w.safeO + w.more - r.detail.line) < 0.011, '네 칸 합 = 25% 기준');
+  assert.equal(w.upcoming.find(u => u.name === 'INSURECO').edge, true);
+  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00' })), detail: { ...r.detail, payments: [{ date: '2026-12-28', amount: 50, side: 'bank', from: 'Some Bank' }, { date: '2026-12-28', amount: 50, side: 'bilt', pending: true }] }, money: true };
   const h = render(st, { home: 'me' }, v);
-  assert.match(h, /환불이 다 들어와도 안전하려면 \$70\.00 더 쓰기/);
-  assert.match(h, /생활비<\/b> \$280\.00 · 집 대출의 28\.0%/); assert.match(h, /25% 기준 \$250\.00/); assert.match(h, /class="fill pale"/);
-  assert.match(h, /집 대출<\/b> 아직 · 지난달 금액 \$1,000\.00으로 계산/);
-  assert.match(h, /카드값<\/b> 12월 28일 \$500\.00 \(Some Bank 통장\)/); assert.match(h, /Bilt 쪽: 12월 28일 처리 중이에요/);
-  assert.match(h, /이번 주기에 센 거래 1건 · 처리 중 1건/);
-  assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/); // 아버님 댁에는 없음
-  const rv = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00', conn: 'broken' })), detail };
-  const rh = render(st, { home: 'me' }, rv);
-  assert.match(rh, /다시 확인 필요/); assert.doesNotMatch(rh, /더 쓰기|안정권|더 써야/);
-  // 모자랄 때·안정권일 때 글
-  assert.match(render(st, { home: 'me' }, { ...v, living: 'short', detail: { ...detail, need: 12.34 } }), /\$12\.34 더 써야 25%/);
-  assert.match(render(st, { home: 'me' }, { ...v, living: 'ok', housing: 'posted', detail: { ...detail, need: 0, housing: 1000, housingDates: ['2027-01-02'] } }), /✓ 안정권이에요[\s\S]*집 대출<\/b> \$1,000\.00 · 1월 2일 찍힘/);
+  assert.match(h, /1월 6일까지 · 7일 남음/);
+  assert.match(h, /따로 <span class="amt-blue">\$60\.00<\/span> 더 쓰면 안정권이에요/);
+  assert.match(h, /25% = \$250\.00/); assert.match(h, /매달 나가는 돈 · 곧 나감<\/span><b class="">\$30\.00/);
+  assert.match(h, /기다리는 환불 \$100\.00은 따로 쓴 돈에서 뺐어요/);
+  assert.match(h, /아직 · 지난번 \$1,000\.00로 계산/); assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00/);
+  assert.match(h, /<details><summary>가게마다 보기<\/summary>[\s\S]*GYMCO <small>12월 20일 예정[\s\S]*INSURECO <small>1월 5일 예정 · 마감에 걸릴 수 있음[\s\S]*아직 안 센 것[\s\S]*CAFE/);
+  assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/);
+  // 다시 확인 필요면 결론 숨김
+  assert.doesNotMatch(render(st, { home: 'me' }, { ...v, recheck: true, reason: 'x' }), /더 쓰면 안정권|✓ 안정권/);
+  // 다른 두 결론
+  const ok = { ...v, living: 'ok', detail: { ...v.detail, view: { ...w, say: 'ok', margin: 12.5, more: 0 } } };
+  assert.match(render(st, { home: 'me' }, ok), /✓ 안정권이에요<\/p><p class="muted">25%보다 \$12\.50 여유/);
+  assert.match(render(st, { home: 'me' }, { ...v, detail: { ...v.detail, view: { ...w, say: 'afterMonthly', more: 0 } } }), /매달 나가는 돈이 다 나가면 안정권이에요/);
+  // 설정 꺼짐(money false): 금액 없이 결론·집 대출·카드값 날짜만
+  const off = render(st, { home: 'me' }, { ...ok, money: false }).split('Bilt 카드')[1];
+  assert.match(off, /✓ 안정권이에요/); assert.match(off, /카드값<\/b><\/div><span class="badge">12월 28일 ✓ 나감/); assert.doesNotMatch(off, /\$\d/);
 });
 
 test('이 PC 자료에서 Bilt 카드 계좌만 골라 상태 값만 쓴다', () => {

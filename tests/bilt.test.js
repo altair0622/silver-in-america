@@ -49,7 +49,7 @@ const st = { ...build(copy, [{ id: 't1', accountId: 'x', date: '2026-12-03', nam
 
 test('폰: 대표 댁에만 Bilt 칸, 상태마다 글, 다시 확인 필요면 ✓ 없음, 금액 없음', () => {
   const ok = render(st, { home: 'me' }, B.judge(S(), '2026-12-31'));
-  assert.match(ok, /Bilt 카드/); assert.match(ok, /마감 1월 6일 · 6일 남음/);
+  assert.match(ok, /Bilt 카드/); assert.match(ok, /1월 6일까지 · 6일 남음/);
   assert.match(ok, /생활비<\/b><\/div><span class="badge">✓ 됨/); assert.match(ok, /집 대출<\/b><\/div><span class="badge">✓ 찍힘/);
   assert.match(ok, /재윤 확인 12월 30일 · 자동 결제 1월 3일/);
   assert.match(ok, /카드값.*은행 거래/); // 은행에서 빠져나간 카드값은 자동으로

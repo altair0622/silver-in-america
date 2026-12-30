@@ -24,13 +24,18 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .alert { border:3px solid var(--bad); border-radius:14px; padding:16px; margin:0 0 20px; } .alert .big { color:var(--bad); }
 .calm { border:2px solid var(--ok); border-radius:14px; padding:16px; margin:0 0 20px; } .calm .big { color:var(--ok); } .alert p:last-of-type, .calm p:last-child { margin-bottom:8px; }
 .big { font-size:1.35rem; font-weight:800; margin:0 0 6px; }
-.bilt-say { font-size:1.5rem; font-weight:800; margin:10px 0; line-height:1.3; } .bilt-say.k-paid { color:var(--ok); } .bilt-say.k-pick { color:var(--warn); } .bilt-say.k-missed { color:var(--bad); }
-.bilt-row { font-size:1.1rem; margin:14px 0 4px; overflow-wrap:anywhere; }
-.bar { position:relative; height:22px; border-radius:6px; background:var(--bg); border:1px solid var(--muted); overflow:hidden; margin:6px 0 4px; }
-.bar .fill { position:absolute; left:0; top:0; bottom:0; background:var(--accent); } .bar .fill.pale { opacity:.35; }
-.bar .tick { position:absolute; top:0; bottom:0; width:4px; margin-left:-2px; background:var(--text); }
-.bilt details { margin-top:14px; } .bilt summary { font-size:1.05rem; font-weight:700; cursor:pointer; padding:6px 0; }
-table.bt { width:100%; border-collapse:collapse; font-size:.95rem; } table.bt td { padding:6px 4px; border-top:1px solid var(--muted); vertical-align:top; } table.bt td.n { text-align:right; white-space:nowrap; } table.bt small { display:block; color:var(--muted); }
+.bilt-say { font-size:1.6rem; font-weight:800; margin:12px 0 4px; line-height:1.3; } .bilt-say.k-paid { color:var(--ok); } .amt-blue { color:var(--accent); }
+.bar-top { text-align:right; font-weight:700; margin:14px 0 4px; }
+.bar { display:flex; height:28px; border-radius:8px; background:var(--surface); border:2px solid var(--muted); overflow:hidden; margin:0 0 12px; }
+.bar .seg { display:block; height:100%; } .s-paid { background:var(--accent); } .s-own { background:var(--ok); } .s-rest { background:var(--surface); border:2px solid var(--muted); }
+.s-soon { background:repeating-linear-gradient(135deg, var(--accent) 0 5px, transparent 5px 10px); opacity:.55; }
+.leg { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin:8px 0; } .leg b { margin-left:auto; white-space:nowrap; }
+.sw { width:18px; height:18px; border-radius:4px; flex:none; }
+.kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); }
+.bilt details { margin-top:12px; } .bilt summary { font-size:1.1rem; font-weight:700; cursor:pointer; padding:8px 0; }
+.bilt h3 { display:flex; justify-content:space-between; font-size:1.05rem; margin:12px 0 4px; }
+ul.bl { list-style:none; padding:0; margin:0; } ul.bl li { display:flex; justify-content:space-between; gap:10px; padding:6px 0 6px 12px; border-top:1px solid var(--muted); }
+ul.bl li small { color:var(--muted); display:block; } ul.bl li.soon { color:var(--muted); } ul.bl .n, .bilt h3 .n { white-space:nowrap; }
 .bilt { border:2px solid var(--accent); border-radius:14px; padding:16px; margin:0 0 20px; background:var(--surface); } .bilt .big { font-size:1.15rem; } .bilt ul { margin:8px 0; }
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
@@ -191,70 +196,88 @@ const BL = { ok: ['paid', '✓ 됨'], tight: ['pick', '아슬'], short: ['missed
 const BH = { posted: ['paid', '✓ 찍힘'], waiting: ['wait', '아직'], unknown: ['wait', '모름'] };
 const dl = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 const usd = n => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const KIND_KO = { living: '생활비', refund: '환불', housing: '집 대출', offset: '집 대출 상계(안 셈)', fee: '수수료·이자(안 셈)', payment: '카드값 납부(안 셈)',
-  excluded: '안 되는 지출(안 셈)', review: '애매함(PayPal 등)', odd: '확인 필요한 줄' };
+const KIND_KO = { fee: '수수료·이자', excluded: '포인트 안 되는 지출', review: '애매함(PayPal 등)', odd: '확인 필요한 줄', pending: '처리 중' };
 
-// 금액 자세히(대표 12-30, 지안 전달): 대표 댁 화면에서만. d = bilt-detail.json(이번 주기와 같을 때만 씀)
+// 금액 화면(대표 12-30 "막대, 누르면 목록"): 대표 댁에서만, server/.data/bilt-view.json money 가 켜졌을 때만. d = bilt-detail.json
 function biltMoneyHtml(v, d) {
+  const w = d.view;
   let h = '';
-  // 결론 한 줄 — 다시 확인 필요일 때는 안 보임
+  // 결론 — 다시 확인 필요면 숨김
   if (!v.recheck && v.living !== 'unknown') {
-    const msg = v.living === 'ok' ? '✓ 안정권이에요'
-      : v.living === 'tight' ? `환불이 다 들어와도 안전하려면 ${usd(d.need)} 더 쓰기`
-      : `${usd(d.need)} 더 써야 25%`;
-    h += `<p class="bilt-say k-${v.living === 'ok' ? 'paid' : v.living === 'tight' ? 'pick' : 'missed'}">${msg}</p>`;
-    if (v.living === 'tight' && !d.awaitingList) h += '<p class="muted">기다리는 환불 목록이 없어 고정으로 나가는 곳만 안전한 돈으로 셌어요.</p>';
+    h += w.say === 'ok' ? `<p class="bilt-say k-paid">✓ 안정권이에요</p><p class="muted">25%보다 ${usd(w.margin)} 여유</p>`
+      : w.say === 'afterMonthly' ? '<p class="bilt-say">매달 나가는 돈이 다 나가면 안정권이에요</p>'
+      : `<p class="bilt-say">따로 <span class="amt-blue">${usd(w.more)}</span> 더 쓰면 안정권이에요</p>`;
   }
-  // 생활비 막대: 진한 칸 = 안전한 돈, 옅은 칸 = 기다리는 환불만큼, 세로 눈금 = 25%
-  const max = Math.max(d.living, d.line, 1) * 1.15;
-  const pc = x => `${Math.max(0, Math.min(100, (100 * x) / max)).toFixed(1)}%`;
-  const solid = d.awaitingList ? Math.max(0, d.safe) : d.living;
-  h += `<div class="bilt-row"><b>생활비</b> ${usd(d.living)}${d.pct != null ? ` · 집 대출의 ${d.pct.toFixed(1)}%` : ''}</div>`
-    + `<div class="bar" role="img" aria-label="생활비 ${usd(d.living)}, 25% 기준 ${usd(d.line)}"><span class="fill" style="width:${pc(solid)}"></span>`
-    + (d.awaitingList && d.awaitLeft > 0 ? `<span class="fill pale" style="left:${pc(solid)};width:${pc(d.living - solid)}"></span>` : '')
-    + `<span class="tick" style="left:${pc(d.line)}"></span></div>`
-    + `<p class="muted">25% 기준 ${usd(d.line)}${d.awaitingList && d.awaitLeft > 0 ? ` · 기다리는 환불 ${usd(d.awaitLeft)}(옅은 칸)` : ''}</p>`;
-  // 집 대출
+  // 25% 기준까지의 막대: 나감(진한 파랑)·곧 나감(빗금)·따로 쓴 돈(초록)·남은 칸(흰색). 넘으면 꽉 참
+  const pc = x => `${Math.max(0, Math.min(100, (100 * x) / (d.line || 1))).toFixed(1)}%`;
+  // 이미 찍힌 돈(나감·따로 쓴 돈)이 막대를 먼저 채우고, 곧 나갈 돈은 남은 칸만큼(25%를 넘으면 빗금이 줄어든다)
+  const a = Math.max(0, w.safeM), c = Math.min(Math.max(0, w.safeO), Math.max(0, d.line - a)), b = Math.min(w.upCounted, Math.max(0, d.line - a - c));
+  h += `<p class="bar-top">25% = ${usd(d.line)}</p>`
+    + `<div class="bar" role="img" aria-label="25% 기준 ${usd(d.line)} 중 매달 나감 ${usd(a)}, 곧 나감 ${usd(w.upCounted)}, 따로 쓴 돈 ${usd(Math.max(0, w.safeO))}">`
+    + `<span class="seg s-paid" style="width:${pc(a)}"></span><span class="seg s-soon" style="width:${pc(b)}"></span><span class="seg s-own" style="width:${pc(c)}"></span></div>`;
+  const row = (cls, name, val, strong) => `<div class="leg"><span class="sw ${cls}"></span><span>${name}</span><b class="${strong || ''}">${val}</b></div>`;
+  h += row('s-paid', '매달 나가는 돈 · 나감', usd(w.safeM)) + row('s-soon', '매달 나가는 돈 · 곧 나감', usd(w.upCounted))
+    + row('s-own', '내가 따로 쓴 돈', usd(w.safeO)) + row('s-rest', '더 쓸 돈', w.more ? usd(w.more) : '없음', 'amt-blue');
+  if (d.awaitLeft > 0) h += `<p class="muted">기다리는 환불 ${usd(d.awaitLeft)}은 ${[d.awaitOther > 0 && '따로 쓴 돈', d.awaitMonthly > 0 && '매달 나가는 돈'].filter(Boolean).join('·')}에서 뺐어요</p>`;
+  // 집 대출·카드값
+  h += '<div class="kv">';
   h += d.housing > 0 && v.housing === 'posted'
-    ? `<div class="bilt-row"><b>집 대출</b> ${usd(d.housing)} · ${d.housingDates.map(dl).join(', ')} 찍힘</div>`
-    : `<div class="bilt-row"><b>집 대출</b> 아직 · 지난달 금액 ${usd(d.base)}으로 계산</div>`;
-  // 카드값: 통장에서 나간 것 중 가장 최근, Bilt 쪽 납부가 처리 중이면 그렇게
+    ? `<div><span>집 대출</span><b class="ok">✓ ${d.housingDates.map(dl).join(', ')} ${usd(d.housing)}</b></div>`
+    : `<div><span>집 대출</span><span class="muted">아직 · 지난번 ${usd(d.base)}로 계산</span></div>`;
   const homeOut = (d.payments || []).find(p => p.housing);
-  if (homeOut) h += `<p class="muted">집 대출이 통장에서 나감: ${dl(homeOut.date)} ${usd(homeOut.amount)}${homeOut.from ? ` (${esc(homeOut.from)})` : ''}</p>`;
   const pays = (d.payments || []).filter(p => !p.housing);
-  const bank = pays.find(p => p.side === 'bank'), bilt = pays.find(p => p.side === 'bilt');
-  if (bank || bilt) {
-    const main = bank || bilt;
-    h += `<div class="bilt-row"><b>카드값</b> ${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}${main.from ? ` (${esc(main.from)} 통장)` : ''}</div>`;
-    if (bank && bilt) h += `<p class="muted">Bilt 쪽: ${dl(bilt.date)} ${bilt.pending ? '처리 중이에요' : '받았어요'}</p>`;
-    const earlier = pays.filter(p => p.side === main.side && p !== main).slice(0, 2);
-    if (earlier.length) h += `<p class="muted">그 전: ${earlier.map(p => `${dl(p.date)} ${usd(p.amount)}`).join(' · ')}</p>`;
-  }
-  // 접어 둔 거래 목록
-  const lines = (d.lines || []).slice().sort((a, b) => b.date.localeCompare(a.date));
-  const row = l => `<tr><td>${dl(l.date)}</td><td>${esc(l.name)}${l.kind !== 'living' && l.kind !== 'pending' ? `<small>${KIND_KO[l.kind] || ''}</small>` : ''}</td><td class="n">${l.amount < 0 ? '−' : ''}${usd(Math.abs(l.amount))}</td></tr>`;
-  const done = lines.filter(l => l.kind !== 'pending'), wait = lines.filter(l => l.kind === 'pending');
-  if (lines.length) h += `<details><summary>이번 주기에 센 거래 ${done.length}건${wait.length ? ` · 처리 중 ${wait.length}건` : ''}</summary>`
-    + `<div class="twrap"><table class="bt">${done.map(row).join('')}</table></div>`
-    + (wait.length ? `<p class="muted">처리 중이라 아직 안 센 것</p><div class="twrap"><table class="bt">${wait.map(row).join('')}</table></div>` : '') + '</details>';
+  const main = pays.find(p => p.side === 'bank') || pays.find(p => p.side === 'bilt');
+  if (main) h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${main.pending ? '' : '✓ '}${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</b></div>`;
+  h += '</div>';
+  const biltSide = pays.find(p => p.side === 'bilt');
+  if (main && main.side === 'bank' && biltSide) h += `<p class="muted">Bilt 쪽: ${dl(biltSide.date)} ${biltSide.pending ? '처리 중이에요' : '받았어요'}</p>`;
+  if (homeOut) h += `<p class="muted">집 대출이 통장에서 나감: ${dl(homeOut.date)}${homeOut.from ? ` (${esc(homeOut.from)})` : ''}</p>`;
+  // 누르면 펼쳐지는 목록(스크립트 없이 details)
+  const counted = d.lines.filter(l => l.kind === 'living' || l.kind === 'refund').sort((x, y) => x.date.localeCompare(y.date));
+  const li = (name, when, amt, cls = '') => `<li class="${cls}"><span>${esc(name)} <small>${when}</small></span><span class="n">${amt}</span></li>`;
+  const money = n => `${n < 0 ? '−' : ''}${usd(Math.abs(n))}`;
+  let list = `<h3>매달 나가는 돈 <span class="n">${usd(w.safeM + w.upCounted)}</span></h3><ul class="bl">`
+    + counted.filter(l => l.m).map(l => li(l.name, `${dl(l.date)} ✓`, money(l.amount))).join('')
+    + w.upcoming.map(u => li(u.name, `${dl(u.date)} 예정${u.edge ? ' · 마감에 걸릴 수 있음(계산에서 뺌)' : ''}`, `~${usd(u.amount)}`, 'soon')).join('') + '</ul>';
+  list += `<h3>내가 따로 쓴 돈 <span class="n">${usd(w.safeO)}</span></h3><ul class="bl">`
+    + counted.filter(l => !l.m).map(l => li(l.name, dl(l.date), money(l.amount))).join('') + '</ul>';
+  const rest = d.lines.filter(l => KIND_KO[l.kind]).sort((x, y) => x.date.localeCompare(y.date));
+  if (rest.length) list += '<h3>아직 안 센 것</h3><ul class="bl">' + rest.map(l => li(l.name, `${dl(l.date)} · ${KIND_KO[l.kind]}`, money(l.amount))).join('') + '</ul>';
+  h += `<details><summary>가게마다 보기</summary>${list}</details>`;
   return h;
 }
 
+// 금액을 안 보일 때(설정 꺼짐): 마감일·결론(✓ 안정권 등)·집 대출 상태·카드값 날짜·자동 확인만
+function biltPlainHtml(v, d) {
+  const li = ([k, t], name) => `<li class="k-${k}"><div><b>${name}</b></div><span class="badge">${t}</span></li>`;
+  let h = '';
+  if (!v.recheck) {
+    if (v.living === 'ok') h += '<p class="bilt-say k-paid">✓ 안정권이에요</p>';
+    h += `<ul>${v.living === 'ok' ? '' : li(BL[v.living], '생활비')}${li(BH[v.housing], '집 대출')}`;
+  } else h += '<ul>';
+  const pays = (d?.payments || []).filter(p => !p.housing);
+  const main = pays.find(p => p.side === 'bank') || pays.find(p => p.side === 'bilt');
+  if (main) h += `<li class="k-${main.pending ? 'wait' : 'paid'}"><div><b>카드값</b></div><span class="badge">${dl(main.date)} ${main.pending ? '처리 중' : '✓ 나감'}</span></li>`;
+  return h + '</ul>';
+}
+
 function biltHtml(v, cardItems) {
-  let h = '<div class="box bilt"><h2 style="margin-top:0">Bilt 카드</h2>';
-  if (v.cycleEnd && v.daysLeft >= 0) h += `<p class="big">이번 주기 마감 ${dl(v.cycleEnd)} · ${v.daysLeft ? `${v.daysLeft}일 남음` : '오늘'}</p>`;
+  let h = '<div class="box bilt"><h2 style="margin:0">Bilt 카드</h2>';
+  if (v.cycleEnd && v.daysLeft >= 0) h += `<p class="muted" style="margin-top:2px">${dl(v.cycleEnd)}까지 · ${v.daysLeft ? `${v.daysLeft}일 남음` : '오늘 마감'}</p>`;
   const d = v.detail && v.detail.cycleEnd === v.cycleEnd ? v.detail : null;
   if (v.recheck) h += `<p class="bad"><b>다시 확인 필요</b> — ${esc(v.reason)}</p>`;
-  if (d) h += biltMoneyHtml(v, d);
-  else if (!v.recheck) {
-    const li = ([k, t], name) => `<li class="k-${k}"><div><b>${name}</b></div><span class="badge">${t}</span></li>`;
-    h += `<ul>${li(BL[v.living], '생활비')}${li(BH[v.housing], '집 대출')}</ul>`;
-    if (v.living === 'tight') h += '<p class="muted">생활비는 넘겼지만 환불이 들어오면 모자랄 수 있어요.</p>';
+  if (d && d.view && v.money) h += biltMoneyHtml(v, d);
+  else if (d) h += biltPlainHtml(v, d);
+  else {
+    if (!v.recheck) {
+      const li = ([k, t], name) => `<li class="k-${k}"><div><b>${name}</b></div><span class="badge">${t}</span></li>`;
+      h += `<ul>${li(BL[v.living], '생활비')}${li(BH[v.housing], '집 대출')}</ul>`;
+      if (v.living === 'tight') h += '<p class="muted">생활비는 넘겼지만 환불이 들어오면 모자랄 수 있어요.</p>';
+    }
+    // 'Bilt' 이름이 붙은 통장 항목 중 모기지·집 항목은 카드값이 아니라 집 대출이 통장에서 나간 것(지안 12-30)
+    const isHome = i => /모기지|집|대출|rent|mortgage|housing/i.test(`${i.name} ${i.group}`);
+    if (cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>${isHome(i) ? '집 대출 (통장에서)' : '카드값'}</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
   }
-  // 금액 자료가 없을 때만: 은행 거래로 보이는 카드값 항목
-  // 'Bilt' 이름이 붙은 통장 항목 중 모기지·집 항목은 카드값이 아니라 집 대출이 통장에서 나간 것(지안 12-30)
-  const isHome = i => /모기지|집|대출|rent|mortgage|housing/i.test(`${i.name} ${i.group}`);
-  if (!d && cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>${isHome(i) ? '집 대출 (통장에서)' : '카드값'}</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
   if (v.checked) h += v.source === 'auto'
     ? `<p class="muted">자동 확인 ${dl(v.checked)}${v.jaeyunAgree ? ` · 재윤 확인(${dl(v.jaeyunAgree)})도 같아요` : ''}${v.housingFrom ? ' · 집 대출은 재윤 확인' : ''}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`
     : `<p class="muted">재윤 확인 ${dl(v.checked)}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`;

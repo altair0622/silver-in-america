@@ -55,7 +55,7 @@ function housingLines(txs, kinds) {
  * 돌려주는 것(금액 없음): { cycleStart, cycleEnd, checkedAt, living, housing, conn, housingEver, edge }
  *   edge: 주기 첫날에 찍힌 줄(Plaid 처리일이 하루 늦어 지난 주기 것일 수 있음) 때문에 답이 갈림 → 조심스러운 쪽을 보이고 표시
  */
-function compute(rule, txs, today, conn = 'ok', at = new Date()) {
+function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
   const { start, end } = cycleOf(rule, today);
   const out = { cycleStart: start, cycleEnd: end, checkedAt: `${today}T${pad(at.getHours())}:${pad(at.getMinutes())}`, conn };
   const kinds = Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]));
@@ -66,15 +66,25 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
   const th = rule.threshold || {};
   const expected = Number(th.expectedHousing || 0);
   const stableNames = rule.livingStatus?.stableMerchants || [];
-  // 기다리는 환불(재윤이 규칙 파일 awaitingRefunds 에 적음: 가게 이름·금액). 있으면 안전한 돈 = 생활비 − 아직 안 들어온 기다리는 환불.
-  // 없으면 예전처럼 고정 가게 지출만 안전한 돈으로 본다(지안 12-30)
+  // 매달 나가는 가게(막대의 '매달 나가는 돈'): 재윤 규칙 파일에서 먼저, 없으면 이 PC 설정(server/.data/bilt-view.json) — 코드에 적지 않는다
+  const monthly = (rule.monthlyMerchants || rule.livingStatus?.stableMerchants || opts.monthlyMerchants || []).map(String).filter(Boolean);
+  const monthlyOf = t => monthly.find(m => has(t, [m])) || '';
+  // 기다리는 환불(재윤 awaitingRefunds, status waiting 만). 재윤 규칙 carryOver: 산 주기와 상관없이 지금 주기 생활비에서 뺀다.
+  // autoReceived: 같은 가게 환불이 구매일 뒤에 처리됐으면(어느 주기든, 이번 주기 마감까지) 그만큼 덜 뺀다 — 두 번 빼지 않게
   const awaiting = Array.isArray(rule.awaitingRefunds)
-    // status 가 있으면 'waiting' 인 것만(재윤: 'none' = 반품 안 되는 것 — 환불 기다림 아님)
-    ? rule.awaitingRefunds.filter(w => !w.status || w.status === 'waiting').map(w => ({ name: String(w.merchant || w.name || ''), amount: Number(w.amount) || 0 })).filter(w => w.name && w.amount > 0) : null;
-  const tally = list => {
+    ? rule.awaitingRefunds.filter(w => !w.status || w.status === 'waiting')
+      .map(w => ({ name: String(w.merchant || w.name || ''), amount: Number(w.amount) || 0, from: String(w.purchasedOn || '') }))
+      .filter(w => w.name && w.amount > 0)
+      .map(w => {
+        const got = txs.filter(t => !t.pending && t.amount < 0 && t.date <= end && (!w.from || t.date >= w.from) && has(t, [w.name])).reduce((s, t) => s - t.amount, 0);
+        return { ...w, left: Math.max(0, w.amount - got), monthly: Boolean(monthly.find(m => has({ name: w.name, merchant: '' }, [m]) || has({ name: m, merchant: '' }, [w.name]))) };
+      })
+    : null;
+  // excluded: 이 계산에서 뺀 줄(주기 첫날 줄을 뺀 계산). 산 줄이 거기 들었으면 그 환불도 이 계산에서는 안 뺀다(두 번 빠지지 않게)
+  const tally = (list, excluded = []) => {
     let housing = 0, living = 0, stable = 0, review = 0, odd = false;
-    const lines = [], hDates = [], got = new Map(), bought = new Set();
-    const note = (t, kind) => lines.push({ date: t.date, name: t.merchant || t.name, amount: t.amount, kind });
+    const lines = [], hDates = [];
+    const note = (t, kind) => lines.push({ date: t.date, name: t.merchant || t.name, amount: t.amount, kind, m: monthlyOf(t) });
     for (const t of list) {
       if (t.pending) { note(t, 'pending'); continue; }                                 // 처리 전은 생활비에도 집 대출에도 안 센다
       if (H.offset.has(t.id) || has(t, kinds.housingOffset?.nameContains)) { note(t, 'offset'); continue; } // 집 대출 상계 줄 — 환불로 빼지 않는다
@@ -85,20 +95,18 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
       if (t.amount < 0 && (has(t, kinds.cardPayment?.nameContains) || /^PAYMENT$/i.test(String(t.name || '').trim()))) { note(t, 'payment'); continue; }
       if (t.amount > 0 && NOT_ELIGIBLE.test(`${t.name} ${t.merchant}`)) { note(t, 'excluded'); continue; }
       if (t.amount > 0 && NEEDS_REVIEW.test(`${t.name} ${t.merchant}`)) { review += t.amount; note(t, 'review'); continue; }
-      if (t.amount > 0 && expected > 0 && t.amount >= 0.8 * expected && !has(t, stableNames)) odd = true; // 집 대출만큼 큰데 정체 모를 줄
+      if (t.amount > 0 && expected > 0 && t.amount >= 0.8 * expected && !has(t, stableNames) && !monthlyOf(t)) odd = true; // 집 대출만큼 큰데 정체 모를 줄
       living += t.amount;                                                              // 나머지 사용(+)과 환불(-)
-      if (has(t, stableNames)) stable += t.amount;
-      // 기다리던 가게의 환불이 들어왔으면 그만큼은 이미 생활비에서 빠졌다 — 두 번 빼지 않게 받은 만큼 센다
-      if (t.amount < 0 && awaiting) for (const w of awaiting) if (has(t, [w.name])) { got.set(w.name, (got.get(w.name) || 0) - t.amount); break; }
-      if (t.amount > 0 && awaiting) for (const w of awaiting) if (has(t, [w.name])) { bought.add(w.name); break; }
+      if (has(t, stableNames) || monthlyOf(t)) stable += t.amount;
       note(t, t.amount < 0 ? 'refund' : 'living');
     }
     const minH = Number(rule.housingStatus?.minHousingAmount || 0);
     const posted = housing > 0 && housing >= minH;
     const base = posted ? housing : expected;
     const line = posted ? 0.25 * housing : Number(th.expectedLine || 0.25 * expected);
-    // 산 줄이 이 주기에 센 지출에 있을 때만 뺀다 — 지난 주기에 산 것, 주기 첫날 줄을 뺀 계산에서 빠진 것을 두 번 빼지 않게(12-30 실제 자료)
-    const awaitLeft = awaiting ? awaiting.filter(w => bought.has(w.name)).reduce((s, w) => s + Math.max(0, w.amount - (got.get(w.name) || 0)), 0) : 0;
+    const skip = w => excluded.some(t => t.amount > 0 && (!w.from || t.date >= w.from) && has(t, [w.name]));
+    const counted = awaiting ? awaiting.filter(w => w.left > 0 && !skip(w)) : [];
+    const awaitLeft = counted.reduce((s, w) => s + w.left, 0);
     const safe = awaiting ? living - awaitLeft : stable;
     const at = (lv, sf) => (lv < line ? 'short' : sf < line ? 'tight' : 'ok');
     const a = at(living, safe), b = at(living + review, awaiting ? safe + review : stable);
@@ -106,6 +114,7 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
     const need = living_ === 'short' ? up(line - living) : living_ === 'tight' ? up(line - safe) : 0;
     return { living: living_, housing: posted ? 'posted' : 'waiting',
       detail: { living: r2(living), safe: r2(safe), awaitLeft: r2(awaitLeft), awaitingList: Boolean(awaiting), review: r2(review),
+        awaitMonthly: r2(counted.filter(w => w.monthly).reduce((s, w) => s + w.left, 0)), awaitOther: r2(counted.filter(w => !w.monthly).reduce((s, w) => s + w.left, 0)),
         housing: r2(housing), housingDates: hDates, base: r2(base), line: r2(line), pct: base > 0 ? r2((100 * living) / base) : null, need, lines } };
   };
   const inCycle = txs.filter(x => x.date >= start && x.date <= end);
@@ -117,15 +126,49 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
   // 재윤이 본 시각 뒤에 그날 찍힌 줄이 있을 수 있어, 그날까지 또는 그 전날까지 중 하나가 맞으면 된다
   const sumIf = keep => tally(inCycle.filter(keep)).detail.living;
   const edgeOk = Boolean(seen) && [x => x.date <= upTo, x => x.date < upTo].some(k => Math.abs(sumIf(k) - Number(seen.living)) < 0.01);
-  const noEdge = edgeOk ? all : tally(inCycle.filter(x => x.date !== start));
+  const noEdge = edgeOk ? all : tally(inCycle.filter(x => x.date !== start), inCycle.filter(x => x.date === start));
   out.living = worse(all.living, noEdge.living);
   out.housing = all.housing === noEdge.housing ? all.housing : 'waiting';
   out.edge = out.living !== all.living || all.housing !== noEdge.housing;
-  out.detail = all.detail; // 금액 — refresh 가 bilt-detail.json(git 제외)에만 따로 쓴다, bilt-auto.json 에는 안 들어감
+  // 금액 — refresh 가 bilt-detail.json(git 제외)에만 따로 쓴다, bilt-auto.json 에는 안 들어감
+  const prevStart = cycleOf(rule, addDaysUTC(start, -1)).start;
+  out.detail = { cycleStart: start, cycleEnd: end, ...all.detail, view: splitView(all.detail, txs, monthly, { start, end }, prevStart) };
   // 지난 집 대출이 한 번도 거래로 안 보이면 Plaid 가 이 줄을 안 주는 것 — waiting 이 아니라 unknown
   if (out.housing !== 'posted' && !out.housingEver) out.housing = 'unknown';
   return out;
 }
+
+/*
+ * 막대 화면(대표 12-30 "막대, 누르면 목록")용 나눔 — 금액이라 bilt-detail.json(git 제외)에만 간다.
+ * 매달 나가는 돈: 이번 주기에 찍힌 것(나감) + 지난 주기에 나갔는데 아직 안 찍힌 것(곧 나감, 지난번 날짜+한 달, 금액은 최근 세 주기 중 작은 쪽).
+ * 곧 나갈 날이 마감 앞뒤 이틀 안이면 이번 주기에 못 들어올 수 있어 결론 계산에서 빼고 '마감에 걸릴 수 있음'.
+ * 결론: 찍힌 돈만으로 넘으면 ok(여유 금액), 곧 나갈 돈까지 더해야 넘으면 afterMonthly, 아니면 more(따로 더 쓸 돈, 센트 올림).
+ */
+function splitView(d, txs, monthly, cycle, prevStart) {
+  const counted = d.lines.filter(l => l.kind === 'living' || l.kind === 'refund');
+  const paidM = r2(counted.filter(l => l.m).reduce((s, l) => s + l.amount, 0));
+  const other = r2(d.living - paidM);
+  const plusMonth = day => { const [y, m, dd] = day.split('-').map(Number); const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return ymd(y, m + 1, Math.min(dd, last)); };
+  const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
+  const upcoming = [];
+  for (const m of monthly) {
+    if (counted.some(l => l.m === m && l.amount > 0)) continue; // 이번 주기에 이미 찍힘
+    const past = txs.filter(t => !t.pending && t.amount > 0 && t.date < cycle.start && t.date >= addDaysUTC(cycle.start, -100) && has(t, [m]));
+    const prev = past.filter(t => t.date >= prevStart);
+    if (!prev.length) continue; // 지난 주기에 없던 가게는 어림하지 않는다
+    const lastDate = prev.map(t => t.date).sort().at(-1);
+    const date = plusMonth(lastDate);
+    if (days(date, cycle.end) > 2) continue; // 다음 주기 것
+    upcoming.push({ name: m, date, amount: r2(Math.min(...past.map(t => t.amount))), edge: Math.abs(days(date, cycle.end)) <= 2 });
+  }
+  const upCounted = r2(upcoming.filter(u => !u.edge).reduce((s, u) => s + u.amount, 0));
+  const safeM = r2(paidM - d.awaitMonthly), safeO = r2(other - d.awaitOther), safeNow = r2(safeM + safeO);
+  const line = d.line;
+  const say = safeNow >= line ? 'ok' : safeNow + upCounted >= line ? 'afterMonthly' : 'more';
+  return { paidM, other, safeM, safeO, safeNow, upcoming, upCounted, say,
+    margin: say === 'ok' ? r2(safeNow - line) : 0, more: say === 'more' ? up(line - safeNow - upCounted) : 0 };
+}
+function addDaysUTC(day, n) { const t = new Date(Date.parse(day) + n * 864e5); return t.toISOString().slice(0, 10); }
 
 // 이 PC 의 은행 자료에서 Bilt 카드 계좌만 골라 계산하고 bilt-auto.json 에 쓴다. 규칙·카드가 없으면 아무것도 안 함
 function refresh(dataDir, store, today) {
@@ -137,7 +180,9 @@ function refresh(dataDir, store, today) {
   const old = !store.syncedAt || Date.parse(today) - Date.parse(store.syncedAt.slice(0, 10)) > 3 * 864e5;
   const conn = items.some(i => i.needsRelink) ? 'broken' : old ? 'stale' : 'ok';
   const all = Object.values(store.tx || {});
-  const { detail, ...out } = compute(rule, all.filter(t => ids.includes(t.accountId)), today, conn);
+  let view = {};
+  try { view = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-view.json'), 'utf8')); } catch { /* 설정 없음 */ }
+  const { detail, ...out } = compute(rule, all.filter(t => ids.includes(t.accountId)), today, conn, new Date(), { monthlyMerchants: view.monthlyMerchants });
   // 카드값: 통장에서 나간 Bilt 카드값(+)과 Bilt 쪽 납부 줄(−, 처리 중 포함) — 최근 45일, 새것부터
   const since = new Date(Date.parse(today) - 45 * 864e5).toISOString().slice(0, 10);
   const housingAmounts = [...housingLines(all.filter(t => ids.includes(t.accountId)), Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]))).charge]
