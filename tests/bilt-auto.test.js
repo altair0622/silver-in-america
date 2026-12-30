@@ -318,3 +318,36 @@ test('카드값 두 줄·집 대출 날짜: 지난 것은 어느 기간에 쓴 �
   const done = render(st, { home: 'me' }, { ...v, housing: 'posted', detail: { ...detail, housing: 1000, housingDates: ['2027-01-04'] } });
   assert.match(done, /집 대출<\/span><b class="ok">✓ 1월 4일 \$1,000\.00/);
 });
+
+test('계단(tiers): 규칙 파일에서 읽고, 없거나 틀리면 숨김', () => {
+  assert.equal(A.tierList(undefined), null);
+  assert.equal(A.tierList({ steps: [{ pct: 'x', multiplier: 1 }] }), null);
+  assert.deepEqual(A.tierList([{ percent: 50, x: 0.75 }, { pct: 25, multiplier: 0.5 }]).steps.map(s => s.pct), [25, 50]);
+  assert.equal(A.tierList({ minPoints: 250, steps: [{ pct: 25, multiplier: 0.5 }] }).minPoints, 250);
+});
+
+test('계단 화면: 경계 24.99·25·49.99·50·100%, 집 대출 아직이면 예상, 다시 확인 필요면 숨김', () => {
+  const { build } = require('../server/phone-status.js');
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
+  const tiers = A.tierList({ minPoints: 250, steps: [{ pct: 25, multiplier: 0.5 }, { pct: 50, multiplier: 0.75 }, { pct: 75, multiplier: 1 }, { pct: 100, multiplier: 1.25 }] });
+  const page = (safe, extra = {}) => {
+    const view = { paidM: 0, other: safe, safeM: 0, safeO: safe, safeNow: safe, upcoming: [], upCounted: 30, say: safe >= 500 ? 'ok' : 'more', margin: 0, more: 0 };
+    const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: safe, safe, awaitLeft: 0, awaitItems: [], housing: 2000, housingDates: ['2026-12-02'], base: 2000, line: 500, lines: [], payments: [], view, tiers };
+    return render(st, { home: 'me' }, { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T11:00', living: safe >= 500 ? 'ok' : 'short', housing: 'posted' })), detail, money: true, ...extra });
+  };
+  const next = h => (h.match(/다음 계단 (\d+)%<\/b><b class="amt-blue">\$([\d,.]+) 더 쓰면/) || []).slice(1).join(' ');
+  assert.equal(next(page(499.95)), '25 0.05');   // 24.99%: 아직 25% 아래 → 다음은 25%
+  assert.match(page(499.95), /집 대출 포인트 250점 → 1,000점<\/small>/);
+  assert.match(page(499.95), /25% 아래<\/b><span>250점<\/span><b class="ok">✓ 지금 여기/);
+  assert.equal(next(page(500)), '50 500.00');    // 정확히 25% = 통과
+  assert.match(page(500), /<li class="here"><b>25%<\/b><span>1,000점<\/span><b class="ok">✓ 지금 여기/);
+  assert.match(page(500), /이 중 \$30\.00은 매달 나가는 돈이에요\(예상\)/);
+  assert.equal(next(page(999.8)), '50 0.20');    // 49.99%
+  assert.equal(next(page(1000)), '75 500.00');   // 50%
+  assert.match(page(1000), /1,500점 → 2,000점<\/small>/);
+  assert.match(page(2000), /가장 높은 계단이에요/); assert.doesNotMatch(page(2000), /다음 계단|계단 모두 보기/); // 100%
+  assert.match(page(1000, { housing: 'waiting' }), /1,500점 → 2,000점\(예상\)/);
+  assert.doesNotMatch(page(1000, { recheck: true, reason: 'x' }), /계단/);
+  assert.doesNotMatch(page(1000).replace(/계단 모두 보기/, ''), /쓰세요|써 보세요/); // 권하는 말 없음
+});

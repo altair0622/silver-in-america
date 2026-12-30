@@ -40,6 +40,17 @@ function nextHousing(seen, after) {
 // 카드값 다음 예정: 지난번 한 번 + 한 달. Plaid 날짜가 하루쯤 늦어 하루 앞까지 범위('쯤')
 const nextCardPay = last => (last ? { from: addDaysUTC(addMonth(last), -1), to: addMonth(last) } : null);
 
+// 집 대출 포인트 계단(재윤 규칙 tiers). 모양: [{ pct, multiplier }] 또는 { minPoints, steps: [{ pct, multiplier }] }
+// (pct 대신 percent·at, multiplier 대신 x·mult 도 읽음). 틀리면 null — 계산을 멈추지 않고 칸만 숨긴다
+function tierList(x) {
+  const list = Array.isArray(x) ? x : Array.isArray(x?.steps) ? x.steps : Array.isArray(x?.items) ? x.items : null;
+  if (!list || !list.length) return null;
+  const steps = list.map(v => ({ pct: Number(v?.pct ?? v?.percent ?? v?.at), multiplier: Number(v?.multiplier ?? v?.x ?? v?.mult) }));
+  if (steps.some(v => !(v.pct > 0) || !(v.multiplier > 0))) return null;
+  const minPoints = Number(Array.isArray(x) ? NaN : x.minPoints ?? x.belowMinPoints ?? x.floorPoints);
+  return { steps: steps.sort((a, b) => a.pct - b.pct), minPoints: minPoints >= 0 ? minPoints : null };
+}
+
 function cycleOf(rule, today) {
   const [y, m, d] = today.split('-').map(Number);
   const s = Number(rule.cycle.startDay), e = Number(rule.cycle.endDay);
@@ -176,7 +187,7 @@ function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
   out.edge = out.living !== all.living || all.housing !== noEdge.housing;
   // 금액 — refresh 가 bilt-detail.json(git 제외)에만 따로 쓴다, bilt-auto.json 에는 안 들어감
   const prevStart = cycleOf(rule, addDaysUTC(start, -1)).start;
-  out.detail = { cycleStart: start, cycleEnd: end, ...all.detail, view: splitView(all.detail, txs, monthly, { start, end }, prevStart) };
+  out.detail = { cycleStart: start, cycleEnd: end, ...all.detail, view: splitView(all.detail, txs, monthly, { start, end }, prevStart), tiers: tierList(rule.tiers) };
   // 지난 집 대출이 한 번도 거래로 안 보이면 Plaid 가 이 줄을 안 주는 것 — waiting 이 아니라 unknown
   if (out.housing !== 'posted' && !out.housingEver) out.housing = 'unknown';
   return out;
@@ -263,4 +274,4 @@ function refresh(dataDir, store, today) {
   return out;
 }
 
-module.exports = { compute, refresh, cycleOf, nextHousing, nextCardPay, businessDay };
+module.exports = { compute, refresh, cycleOf, nextHousing, nextCardPay, businessDay, tierList };

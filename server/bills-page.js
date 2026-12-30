@@ -31,7 +31,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .s-soon { background:repeating-linear-gradient(135deg, var(--accent) 0 5px, transparent 5px 10px); opacity:.55; }
 .leg { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin:8px 0; } .leg b { margin-left:auto; white-space:nowrap; }
 .sw { width:18px; height:18px; border-radius:4px; flex:none; }
-.kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); } .kv small { flex-basis:100%; color:var(--muted); font-size:.92rem; margin-top:-6px; } .kv small.bad { color:var(--bad); }
+.kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); } .tier { border-top:1px solid var(--muted); margin-top:12px; padding-top:8px; } .tier .tier-next { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.1rem; margin:6px 0; } .tier small { display:block; color:var(--muted); font-size:.92rem; } .tier .ok { color:var(--ok); } details.tiers summary { font-weight:700; margin:10px 0 4px; cursor:pointer; } details.tiers ul { list-style:none; padding:0; margin:0; } details.tiers li { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border:1px solid var(--muted); border-radius:10px; padding:10px 12px; margin:8px 0; } details.tiers li.here { border:2px solid var(--ok); } details.tiers li.next { border:2px solid var(--accent); } .kv small { flex-basis:100%; color:var(--muted); font-size:.92rem; margin-top:-6px; } .kv small.bad { color:var(--bad); }
 .bilt details { margin-top:12px; } .bilt summary { font-size:1.1rem; font-weight:700; cursor:pointer; padding:8px 0; }
 .bilt h3 { display:flex; justify-content:space-between; font-size:1.05rem; margin:12px 0 4px; }
 ul.bl { list-style:none; padding:0; margin:0; } ul.bl li { display:flex; justify-content:space-between; gap:10px; padding:6px 0 6px 12px; border-top:1px solid var(--muted); }
@@ -213,6 +213,42 @@ function outName(l) {
 }
 
 // 금액 화면(대표 12-30 "막대, 누르면 목록"): 대표 댁에서만, server/.data/bilt-view.json money 가 켜졌을 때만. d = bilt-detail.json
+// 집 대출 포인트 계단(대표 12-30 B안). 기준 = 맨 위 결론과 같은 25% 기준(d.line)을 비율대로, 안전한 돈(d.safe = 찍힌 생활비 − 기다리는 환불)과 비교.
+// 기준에 정확히 닿아도 통과. 더 쓸 돈은 센트 올림
+function tierStep(d) {
+  const t = d.tiers;
+  if (!t || !(d.line > 0)) return null;
+  const ceil = n => Math.ceil(Math.round(n * 1e6) / 1e4) / 100;
+  const lowest = t.steps[0].pct;
+  const home = d.housing > 0 ? d.housing : d.base;
+  const pts = m => Math.floor(home * m);
+  const rows = t.steps.map(s => { const line = (d.line * s.pct) / 25; const need = Math.max(0, ceil(line - d.safe)); return { ...s, line, need, reached: d.safe >= line - 1e-9, points: pts(s.multiplier) }; });
+  const here = [...rows].reverse().find(r => r.reached) || null;
+  const next = rows.find(r => !r.reached) || null;
+  return { rows, here, next, nowPoints: here ? here.points : t.minPoints, lowest };
+}
+const pts = n => (n == null ? '—' : `${n.toLocaleString('en-US')}점`);
+function tierHtml(v, d, w) {
+  if (v.recheck || v.living === 'unknown') return '';
+  const s = tierStep(d);
+  if (!s) return '';
+  const est = d.housing > 0 && v.housing === 'posted' ? '' : '(예상)';
+  let h = '<div class="tier">';
+  if (!s.next) return h + '<div class="tier-next"><b>가장 높은 계단이에요</b></div></div>';
+  h += `<div class="tier-next"><b>다음 계단 ${s.next.pct}%</b><b class="amt-blue">${usd(s.next.need)} 더 쓰면</b></div>`;
+  h += `<small>집 대출 포인트 ${pts(s.nowPoints)} → ${pts(s.next.points)}${est}</small>`;
+  const soon = Math.min(Number(w.upCounted) || 0, s.next.need);
+  if (soon > 0) h += `<small>이 중 ${usd(soon)}은 매달 나가는 돈이에요(예상)</small>`;
+  h += '<details class="tiers"><summary>계단 모두 보기</summary><ul>';
+  for (const r of s.rows) {
+    const cls = r === s.here ? 'here' : r === s.next ? 'next' : '';
+    const right = r === s.here ? '<b class="ok">✓ 지금 여기</b>' : r.reached ? '<span class="muted">넘음</span>' : r === s.next ? `<b class="amt-blue">${usd(r.need)} 더 쓰면</b>` : `<span class="muted">${usd(r.need)} 더</span>`;
+    h += `<li class="${cls}"><b>${r.pct}%</b><span>${pts(r.points)}${est}</span>${right}</li>`;
+  }
+  if (!s.here) h += `<li class="here"><b>${s.lowest}% 아래</b><span>${pts(d.tiers.minPoints)}</span><b class="ok">✓ 지금 여기</b></li>`;
+  return h + '</ul></details></div>';
+}
+
 function biltMoneyHtml(v, d) {
   const w = d.view;
   let h = '';
@@ -233,6 +269,7 @@ function biltMoneyHtml(v, d) {
   h += row('s-paid', '매달 나가는 돈 · 나감', usd(w.safeM)) + row('s-soon', '매달 나가는 돈 · 곧 나감', usd(w.upCounted))
     + row('s-own', '내가 따로 쓴 돈', usd(w.safeO)) + row('s-rest', '더 쓸 돈', w.more ? usd(w.more) : '없음', 'amt-blue');
   if (d.awaitLeft > 0) h += `<p class="muted">기다리는 환불 ${usd(d.awaitLeft)}은 ${[d.awaitOther > 0 && '따로 쓴 돈', d.awaitMonthly > 0 && '매달 나가는 돈'].filter(Boolean).join('·')}에서 뺐어요</p>`;
+  h += tierHtml(v, d, w);
   // 집 대출·카드값
   h += '<div class="kv">';
   const span = r => (r.from === r.to ? dl(r.from) : r.from.slice(0, 7) === r.to.slice(0, 7) ? `${dl(r.from)}`.replace(/일$/, `~${Number(r.to.slice(8, 10))}일`) : `${dl(r.from)}~${dl(r.to)}`);
