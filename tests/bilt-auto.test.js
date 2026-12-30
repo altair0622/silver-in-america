@@ -418,7 +418,7 @@ test('Bilt C안: 날짜 줄(오늘·집 대출 예정/찍힘·양 끝)과 쓴 �
   assert.deepEqual(labs(over), ['25 안정권 $500.00', '75 다음 계단']); assert.equal((over.match(/class="sl-tick"/g) || []).length, 3);
   // 100% 넘음: 꽉 찬 줄, 다음 계단 없음
   const top = page({ m: 1200, o: 1000 });
-  assert.match(top, /지금 110%/); assert.doesNotMatch(top, /다음 계단<\/small>/); assert.match(top, /seg s-paid" style="width:[\d.]+%"><\/span><span class="seg s-own" style="width:[\d.]+%/);
+  assert.match(top, /지금 110%/); assert.doesNotMatch(top, /다음 계단<\/small>/); assert.match(top, /seg s-paid" style="width:[\d.]+%"><\/span><span class="seg s-own end" style="width:[\d.]+%/);
   // 집 대출 찍힘: 찍힌 날 표시, 노란 구간 없음
   const posted = page({ m: 360, o: 260, posted: true });
   assert.match(posted, /class="tl-hit"/); assert.match(posted, /✓ 집 대출 1월 2일/); assert.doesNotMatch(posted, /tl-home/);

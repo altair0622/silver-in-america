@@ -39,7 +39,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .tl-dot { background:var(--muted); border:4px solid var(--bg); box-shadow:0 0 0 2px var(--muted); } .tl-hit { width:14px; height:14px; margin-top:-7px; background:var(--ok); border:2px solid var(--bg); }
 .tl-ends { display:flex; justify-content:space-between; margin-top:8px; line-height:1.25; } .tl-ends span { display:flex; flex-direction:column; } .tl-ends span:last-child { text-align:right; }
 .tl-ends small, .sl-lab small { color:var(--muted); font-size:.85rem; font-weight:400; } .tl-note { margin:8px 0 4px; color:var(--muted); }
-.sl-track { display:flex; overflow:visible; } .sl-track .seg { height:100%; } .sl-track .seg:first-child { border-radius:7px 0 0 7px; }
+.sl-track { display:flex; gap:2px; overflow:visible; } .sl-track .seg { height:100%; border:0; border-radius:0; margin:0; overflow:visible; } .sl-track .seg:first-child { border-radius:7px 0 0 7px; } .sl-track .seg.end { border-radius:0 7px 7px 0; } .sl-track .seg:first-child.end { border-radius:7px; }
 .sl-tick { position:absolute; top:-6px; bottom:-6px; width:3px; background:var(--text); border-radius:2px; transform:translateX(calc(-1 * var(--p))); }
 .sl-labs { height:4.1em; margin:8px 0 10px; } .sl-lab { display:flex; flex-direction:column; align-items:center; line-height:1.2; font-size:.95rem; }
 .leg { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin:8px 0; } .leg b { margin-left:auto; white-space:nowrap; }
@@ -279,7 +279,7 @@ function spendLineHtml(v, d) {
   const pos = x => Math.max(0, Math.min(100, (100 * x) / max));
   let left = 0;
   const seg = (cls, x) => { const wd = Math.max(0, Math.min(100 - left, pos(toPct(x)))); left += wd; return wd > 0 ? `<span class="seg ${cls}" style="width:${wd.toFixed(1)}%"></span>` : ''; };
-  const bar = seg('s-paid', a) + seg('s-own', c) + seg('s-soon', b);
+  const bar = (seg('s-paid', a) + seg('s-own', c) + seg('s-soon', b)).replace(/class="seg ([^"]+)"(?![\s\S]*class="seg )/, 'class="seg $1 end"'); // 마지막 조각만 오른쪽 끝 둥글게
   const show = !v.recheck && v.living !== 'unknown';
   const shown = Math.floor(nowPct + 1e-9);
   let h = '<p class="ln-h">쓴 돈</p><div class="sl">';
