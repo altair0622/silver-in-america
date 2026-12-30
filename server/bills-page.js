@@ -232,20 +232,22 @@ function tierHtml(v, d, w) {
   if (v.recheck || v.living === 'unknown') return '';
   const s = tierStep(d);
   if (!s) return '';
-  const est = d.housing > 0 && v.housing === 'posted' ? '' : '(예상)';
+  const posted = d.housing > 0 && v.housing === 'posted';
+  const est = posted ? '' : '(예상)';
+  const minTxt = d.tiers.minPoints == null ? '—' : `${pts(d.tiers.minPoints)}${posted ? '' : '(집 대출이 찍히면)'}`;
   let h = '<div class="tier">';
   if (!s.next) return h + '<div class="tier-next"><b>가장 높은 계단이에요</b></div></div>';
   h += `<div class="tier-next"><b>다음 계단 ${s.next.pct}%</b><b class="amt-blue">${usd(s.next.need)} 더 쓰면</b></div>`;
-  h += `<small>집 대출 포인트 ${pts(s.nowPoints)} → ${pts(s.next.points)}${est}</small>`;
+  h += `<small>집 대출 포인트 ${s.here ? `${pts(s.here.points)}${est}` : minTxt} → ${pts(s.next.points)}${est}</small>`;
   const soon = Math.min(Number(w.upCounted) || 0, s.next.need);
   if (soon > 0) h += `<small>이 중 ${usd(soon)}은 매달 나가는 돈이에요(예상)</small>`;
   h += '<details class="tiers"><summary>계단 모두 보기</summary><ul>';
   for (const r of s.rows) {
     const cls = r === s.here ? 'here' : r === s.next ? 'next' : '';
-    const right = r === s.here ? '<b class="ok">✓ 지금 여기</b>' : r.reached ? '<span class="muted">넘음</span>' : r === s.next ? `<b class="amt-blue">${usd(r.need)} 더 쓰면</b>` : `<span class="muted">${usd(r.need)} 더</span>`;
+    const right = r === s.here ? '<b class="ok">✓ 지금 여기</b>' : r.reached ? '<span class="muted">넘음</span>' : r === s.next ? `<b class="amt-blue">${usd(r.need)} 더</b>` : `<span class="muted">${usd(r.need)} 더</span>`;
     h += `<li class="${cls}"><b>${r.pct}%</b><span>${pts(r.points)}${est}</span>${right}</li>`;
   }
-  if (!s.here) h += `<li class="here"><b>${s.lowest}% 아래</b><span>${pts(d.tiers.minPoints)}</span><b class="ok">✓ 지금 여기</b></li>`;
+  if (!s.here) h += `<li class="here"><b>${s.lowest}% 아래</b><span>${minTxt}</span><b class="ok">✓ 지금 여기</b></li>`;
   return h + '</ul></details></div>';
 }
 

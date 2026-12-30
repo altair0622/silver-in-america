@@ -345,6 +345,11 @@ test('계단 화면: 경계 24.99·25·49.99·50·100%, 집 대출 아직이면 
   assert.equal(next(page(499.95)), '25 0.05');   // 24.99%: 아직 25% 아래 → 다음은 25%
   assert.match(page(499.95), /집 대출 포인트 250점 → 1,000점<\/small>/);
   assert.match(page(499.95), /25% 아래<\/b><span>250점<\/span><b class="ok">✓ 지금 여기/);
+  // 25% 아래 + 집 대출 아직: 최소 점수는 찍혀야 나옴(재윤)
+  assert.match(page(499.95, { housing: 'waiting' }), /집 대출 포인트 250점\(집 대출이 찍히면\) → 1,000점\(예상\)<\/small>/);
+  assert.match(page(499.95, { housing: 'waiting' }), /25% 아래<\/b><span>250점\(집 대출이 찍히면\)<\/span>/);
+  // 펼친 목록의 다음 계단은 한 줄에 맞게 '$○ 더'
+  assert.match(page(500), /<li class="next"><b>50%<\/b><span>1,500점<\/span><b class="amt-blue">\$500\.00 더<\/b><\/li>/);
   assert.equal(next(page(500)), '50 500.00');    // 정확히 25% = 통과
   assert.match(page(500), /<li class="here"><b>25%<\/b><span>1,000점<\/span><b class="ok">✓ 지금 여기/);
   assert.match(page(500), /이 중 \$30\.00은 매달 나가는 돈이에요\(예상\)/);
@@ -352,7 +357,7 @@ test('계단 화면: 경계 24.99·25·49.99·50·100%, 집 대출 아직이면 
   assert.equal(next(page(1000)), '75 500.00');   // 50%
   assert.match(page(1000), /1,500점 → 2,000점<\/small>/);
   assert.match(page(2000), /가장 높은 계단이에요/); assert.doesNotMatch(page(2000), /다음 계단|계단 모두 보기/); // 100%
-  assert.match(page(1000, { housing: 'waiting' }), /1,500점 → 2,000점\(예상\)/);
+  assert.match(page(1000, { housing: 'waiting' }), /1,500점\(예상\) → 2,000점\(예상\)/);
   assert.doesNotMatch(page(1000, { recheck: true, reason: 'x' }), /계단/);
   assert.doesNotMatch(page(1000).replace(/계단 모두 보기/, ''), /쓰세요|써 보세요/); // 권하는 말 없음
 });
