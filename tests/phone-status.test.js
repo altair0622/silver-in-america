@@ -213,3 +213,21 @@ test("'안 나감' 전에: 같은 분류에 금액 비슷한 출금이 있으면
   assert.equal(build(c, [tx('n1', '2026-12-22', 'SOMETHING NEW 1', 400, { category: W })], '2026-12-30').items[0].key, 'missed');
   assert.equal(build(c, [tx('n1', '2026-12-22', 'SOMETHING NEW 1', 64, { category: 'GENERAL_MERCHANDISE' })], '2026-12-30').items[0].key, 'missed');
 });
+
+test("은행 자료가 마감보다 앞에서 끊겼으면 '안 나감' 대신 '은행 자료가 ○일까지예요'", () => {
+  const c = { homes: [{ id: 'me', name: '우리 집' }], accounts: [{ id: 'a1', last4: '1111', home: 'me' }], payments: [],
+    bills: [{ id: 'car', vendor: 'Some Auto Loan', kind: '자동차', method: 'auto', dueDay: 26, accountId: 'a1', home: 'me' }] };
+  const late = build(c, [], '2026-12-31', { dataThrough: { 1111: '2026-12-27' } }).items[0];
+  assert.deepEqual([late.key, /은행 자료가 12월 27일까지예요/.test(late.detail)], ['wait', true]);
+  assert.equal(build(c, [], '2026-12-31', { dataThrough: { 1111: '2026-12-30' } }).items[0].key, 'missed'); // 자료가 마감 뒤까지 있으면 그대로
+  assert.equal(build(c, [], '2026-12-31').items[0].key, 'missed');
+});
+
+test("Bilt 칸: 'Bilt' 이름의 모기지 항목은 카드값이 아니라 '집 대출 (통장에서)'", () => {
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
+  st.items = [{ id: 'm', name: '모기지', vendor: 'Bilt Card', group: '집', key: 'paid', label: '✓ 나감', detail: '12월 1일 나감', homeId: 'me' }];
+  const v = { recheck: false, source: 'auto', cycleEnd: '2027-01-06', daysLeft: 7, checked: '2026-12-30', living: 'ok', housing: 'waiting' };
+  const h = render(st, { home: 'me' }, v);
+  assert.match(h, /집 대출 \(통장에서\)<\/b><span class="d">12월 1일 나감/); assert.doesNotMatch(h.split('Bilt 카드')[1], /<b>카드값<\/b>/);
+});

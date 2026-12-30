@@ -219,12 +219,15 @@ function biltMoneyHtml(v, d) {
     ? `<div class="bilt-row"><b>집 대출</b> ${usd(d.housing)} · ${d.housingDates.map(dl).join(', ')} 찍힘</div>`
     : `<div class="bilt-row"><b>집 대출</b> 아직 · 지난달 금액 ${usd(d.base)}으로 계산</div>`;
   // 카드값: 통장에서 나간 것 중 가장 최근, Bilt 쪽 납부가 처리 중이면 그렇게
-  const bank = (d.payments || []).find(p => p.side === 'bank'), bilt = (d.payments || []).find(p => p.side === 'bilt');
+  const homeOut = (d.payments || []).find(p => p.housing);
+  if (homeOut) h += `<p class="muted">집 대출이 통장에서 나감: ${dl(homeOut.date)} ${usd(homeOut.amount)}${homeOut.from ? ` (${esc(homeOut.from)})` : ''}</p>`;
+  const pays = (d.payments || []).filter(p => !p.housing);
+  const bank = pays.find(p => p.side === 'bank'), bilt = pays.find(p => p.side === 'bilt');
   if (bank || bilt) {
     const main = bank || bilt;
-    h += `<div class="bilt-row"><b>카드값</b> ${usd(main.amount)} · ${dl(main.date)} ${main.pending ? '처리 중' : '나감'}${main.from ? ` (${esc(main.from)} 통장)` : ''}</div>`;
+    h += `<div class="bilt-row"><b>카드값</b> ${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}${main.from ? ` (${esc(main.from)} 통장)` : ''}</div>`;
     if (bank && bilt) h += `<p class="muted">Bilt 쪽: ${dl(bilt.date)} ${bilt.pending ? '처리 중이에요' : '받았어요'}</p>`;
-    const earlier = (d.payments || []).filter(p => p.side === main.side && p !== main).slice(0, 2);
+    const earlier = pays.filter(p => p.side === main.side && p !== main).slice(0, 2);
     if (earlier.length) h += `<p class="muted">그 전: ${earlier.map(p => `${dl(p.date)} ${usd(p.amount)}`).join(' · ')}</p>`;
   }
   // 접어 둔 거래 목록
@@ -249,7 +252,9 @@ function biltHtml(v, cardItems) {
     if (v.living === 'tight') h += '<p class="muted">생활비는 넘겼지만 환불이 들어오면 모자랄 수 있어요.</p>';
   }
   // 금액 자료가 없을 때만: 은행 거래로 보이는 카드값 항목
-  if (!d && cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>카드값</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
+  // 'Bilt' 이름이 붙은 통장 항목 중 모기지·집 항목은 카드값이 아니라 집 대출이 통장에서 나간 것(지안 12-30)
+  const isHome = i => /모기지|집|대출|rent|mortgage|housing/i.test(`${i.name} ${i.group}`);
+  if (!d && cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>${isHome(i) ? '집 대출 (통장에서)' : '카드값'}</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
   if (v.checked) h += v.source === 'auto'
     ? `<p class="muted">자동 확인 ${dl(v.checked)}${v.jaeyunAgree ? ` · 재윤 확인(${dl(v.jaeyunAgree)})도 같아요` : ''}${v.housingFrom ? ' · 집 대출은 재윤 확인' : ''}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`
     : `<p class="muted">재윤 확인 ${dl(v.checked)}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`;

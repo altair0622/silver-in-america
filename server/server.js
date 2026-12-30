@@ -106,6 +106,8 @@ async function syncAll() {
       more = r.has_more;
     }
     item.needsRelink = false;
+    // 은행이 Plaid 에 마지막으로 자료를 준 때(/item/get, 무료). 자료가 늦은 통장은 '안 나감' 대신 '은행 자료가 ○일까지예요'(12-30 수도·웰스파고)
+    try { item.lastUpdate = (await plaid('/item/get', { access_token })).status?.transactions?.last_successful_update || item.lastUpdate || null; } catch { /* 못 봐도 동기화는 그대로 */ }
     } catch (e) {
       // 은행 비밀번호를 바꿨거나 동의 기간이 끝나면 Plaid 가 다시 로그인을 요구한다 → 표시만 하고 다른 은행은 계속
       if (!RELINK_CODES.has(e.code)) throw e;
@@ -156,7 +158,13 @@ function refreshPhoneStatus(bankOk) {
   // 400일: 상호가 바뀐 달이 이어져도 지난 거래의 은행 이름으로 같은 항목을 알아보게(logic.js bankSig, 12-30 수도)
   const txs = listTransactions(addDays(`${today.slice(0, 7)}-01`, -400), addDays(today, 45));
   const s = readStore();
-  const out = { ...PS.build(copy, txs, today), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
+  // 마지막 갱신 날의 하루 전까지를 '자료가 있는 날'로 본다(갱신이 새벽이면 그날 거래는 아직 없을 수 있어 조심스럽게)
+  const dataThrough = {};
+  for (const a of Object.values(s.accounts || {})) {
+    const up = (s.items || []).find(i => i.itemId === a.itemId)?.lastUpdate;
+    if (a.mask && up) dataThrough[a.mask] = addDays(new Date(up).toLocaleDateString('sv'), -1);
+  }
+  const out = { ...PS.build(copy, txs, today, { dataThrough }), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
   // Bilt 카드가 이어져 있으면 이번 주기 상태도 스스로 센다(상태 값만, 금액 없음 — server/bilt-auto.js). 실패해도 폰 결과는 그대로
   try { require('./bilt-auto.js').refresh(DATA_DIR, s, today); } catch (e) { console.warn('Bilt 자동 확인 못 함', e.code || e.name); }
   putFile(PHONE, JSON.stringify(out));

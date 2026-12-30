@@ -24,7 +24,7 @@ const WHY = {
   manual: '직접 내는 항목이에요 — 아직 안 내셨을 수 있어요',
 };
 
-function build(copy, txs, today) {
+function build(copy, txs, today, { dataThrough = {} } = {}) {
   const ym = today.slice(0, 7);
   const grace = Number(copy.graceDays ?? 3);
   const homeOf = b => (copy.homes || []).find(h => h.id === (b.home || 'me'))?.name || '';
@@ -64,6 +64,8 @@ function build(copy, txs, today) {
     const how = HOW[b.method] && today >= L.addDays(due, -7) ? ` · ${HOW[b.method]}` : '';
     if (b.addedOn && due < b.addedOn) return { ...base, key: 'wait', before: true, label: `○ 확인해 주세요${frac}`, detail: `${dayLabel(due)} 예정 · 앱에 넣기 전 날짜예요 — PC 앱에서 나갔는지 봐 주세요` };
     if (today <= deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정${how}` };
+    const thr = dataThrough[last4Of(b.accountId)];
+    if (thr && thr < deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정 · 은행 자료가 ${dayLabel(thr)}까지예요` };
     return { ...base, key: 'missed', label: `! 안 나감${frac}`, detail: `${dayLabel(due)} 예정이었어요${how}`, reason: WHY[b.method] || WHY.auto };
   });
   // 지난 달에 안 나간 것(지안 12-29 AI 결정 — 되돌리려면 이 블록과 bills-page 의 prevMissed 줄 빼기).

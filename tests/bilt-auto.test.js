@@ -168,7 +168,7 @@ test('화면 금액: 결론 한 줄·막대·집 대출·카드값·접은 거�
   assert.match(h, /환불이 다 들어와도 안전하려면 \$70\.00 더 쓰기/);
   assert.match(h, /생활비<\/b> \$280\.00 · 집 대출의 28\.0%/); assert.match(h, /25% 기준 \$250\.00/); assert.match(h, /class="fill pale"/);
   assert.match(h, /집 대출<\/b> 아직 · 지난달 금액 \$1,000\.00으로 계산/);
-  assert.match(h, /카드값<\/b> \$500\.00 · 12월 28일 나감 \(Some Bank 통장\)/); assert.match(h, /Bilt 쪽: 12월 28일 처리 중이에요/);
+  assert.match(h, /카드값<\/b> 12월 28일 \$500\.00 \(Some Bank 통장\)/); assert.match(h, /Bilt 쪽: 12월 28일 처리 중이에요/);
   assert.match(h, /이번 주기에 센 거래 1건 · 처리 중 1건/);
   assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/); // 아버님 댁에는 없음
   const rv = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00', conn: 'broken' })), detail };

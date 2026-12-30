@@ -12,6 +12,7 @@ const P = require('./webpush.js');
 const { messageFor } = require('./alerts.js');
 const BillsPage = require('./bills-page.js');
 const Bilt = require('./bilt.js');
+const BILT_MONEY = false;
 
 const PORT = Number(process.env.PUSH_PORT || 8791);
 const WEB = path.join(__dirname, 'push-web');
@@ -71,7 +72,8 @@ function createServer() {
         let st = null;
         try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
         const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv'), Bilt.readAuto(DATA)); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
-        if (bilt) bilt.detail = Bilt.readDetail(DATA); // 금액 — 대표 댁 Bilt 칸에서만 그려진다(bills-page)
+        // 금액 화면은 대표가 시안을 보고 고를 때까지 안 내보낸다(12-30 대표 '이미지를 보여주고 결정'). 켜려면 BILT_MONEY = true
+        if (bilt && BILT_MONEY) bilt.detail = Bilt.readDetail(DATA); // 금액 — 대표 댁 Bilt 칸에서만 그려진다(bills-page)
         return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams, bilt)), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);

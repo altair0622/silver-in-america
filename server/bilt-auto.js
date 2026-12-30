@@ -140,11 +140,15 @@ function refresh(dataDir, store, today) {
   const { detail, ...out } = compute(rule, all.filter(t => ids.includes(t.accountId)), today, conn);
   // 카드값: 통장에서 나간 Bilt 카드값(+)과 Bilt 쪽 납부 줄(−, 처리 중 포함) — 최근 45일, 새것부터
   const since = new Date(Date.parse(today) - 45 * 864e5).toISOString().slice(0, 10);
+  const housingAmounts = [...housingLines(all.filter(t => ids.includes(t.accountId)), Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]))).charge]
+    .map(id => store.tx[id]?.amount).filter(x => x > 0).concat(Number(rule.threshold?.expectedHousing) || []);
   const kinds = Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]));
   const payments = all.filter(t => t.date >= since && (ids.includes(t.accountId)
     ? t.amount < 0 && (has(t, kinds.cardPayment?.nameContains) || /^PAYMENT$/i.test(String(t.name || '').trim()))
     : t.amount > 0 && /\bBILT\b/i.test(t.name || '') && /CREDIT_CARD_PAYMENT/.test(t.category || '')))
     .map(t => ({ date: t.date, amount: Math.abs(t.amount), side: ids.includes(t.accountId) ? 'bilt' : 'bank', pending: Boolean(t.pending), from: ids.includes(t.accountId) ? '' : store.accounts[t.accountId]?.institution || '' }))
+    // 통장에서 나간 'BILT CARD' 중 집 대출 줄과 같은 금액은 집 대출(카드값 아님, 지안 12-30)
+    .map(p => ({ ...p, housing: p.side === 'bank' && housingAmounts.some(h => Math.abs(h - p.amount) < 0.005) }))
     .sort((a, b) => b.date.localeCompare(a.date));
   const put = (n, v) => { const f = path.join(dataDir, n); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
   put('bilt-auto.json', out); // 상태 값만
