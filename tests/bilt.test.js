@@ -51,7 +51,7 @@ test('폰: 대표 댁에만 Bilt 칸, 상태마다 글, 다시 확인 필요면 
   const ok = render(st, { home: 'me' }, B.judge(S(), '2026-12-31'));
   assert.match(ok, /Bilt 카드/); assert.match(ok, /마감 1월 6일 · 6일 남음/);
   assert.match(ok, /생활비<\/b><\/div><span class="badge">✓ 됨/); assert.match(ok, /집 대출<\/b><\/div><span class="badge">✓ 찍힘/);
-  assert.match(ok, /재윤이 12월 30일에 확인 · 자동 결제 1월 3일/);
+  assert.match(ok, /재윤 확인 12월 30일 · 자동 결제 1월 3일/);
   assert.match(ok, /카드값.*은행 거래/); // 은행에서 빠져나간 카드값은 자동으로
   assert.ok(!/\$900|900\.|1111/.test(ok.split('Bilt 카드')[1].split('</div>')[0]));
   assert.match(render(st, { home: 'me' }, B.judge(S({ living: 'tight', housing: 'waiting' }), '2026-12-31')), /아슬[\s\S]*아직[\s\S]*환불이 들어오면/);

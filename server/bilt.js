@@ -20,6 +20,10 @@ const dayLabel = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`
 const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
 
 // 설정 → 상태 파일 읽기. 설정 없음 = null(칸 없음). 설정은 있는데 파일이 없거나 깨짐 = { missing: true }
+// 자동 계산 결과(상태 값만). 없으면 null — Bilt 가 아직 Plaid 로 안 이어졌다는 뜻
+function readAuto(dataDir) {
+  try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-auto.json'), 'utf8')); } catch { return null; }
+}
 function read(dataDir) {
   let cfg;
   try { cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-config.json'), 'utf8')); } catch { return null; }
@@ -32,7 +36,7 @@ function read(dataDir) {
  * 돌려주는 것: null(칸 없음) 또는 { recheck, reason, cycleEnd, daysLeft, living, housing, checked, autopay }
  * recheck 이면 ✓ 를 보이지 않는다 — 옛 상태가 맞는 것처럼 보이면 안 된다.
  */
-function judge(s, today) {
+function judge(s, today, auto) {
   if (s == null) return null;
   const v = { recheck: false, reason: '' };
   const ok = s && !s.missing && isDate(s.cycleEnd) && typeof s.checkedAt === 'string' && isDate(s.checkedAt.slice(0, 10));
@@ -46,6 +50,16 @@ function judge(s, today) {
   if (v.daysLeft < 0) Object.assign(v, { recheck: true, reason: '이 주기는 끝났어요 — 새 주기 확인이 아직이에요' });
   else if (age > STALE_DAYS) Object.assign(v, { recheck: true, reason: `확인한 지 ${age}일 지났어요` });
   else if (v.daysLeft <= NEAR_DAYS && age > NEAR_STALE_DAYS) Object.assign(v, { recheck: true, reason: `마감이 가까운데 확인한 지 ${age}일 지났어요` });
+  // Bilt 가 Plaid 로 이어졌으면(bilt-auto.json) 한 주기 동안 재윤 값과 나란히 비교 — 화면은 재윤 값 기준, 다르면 다시 확인(지안 12-30)
+  if (!v.recheck && auto) {
+    if (auto.conn === 'broken') Object.assign(v, { recheck: true, reason: 'Bilt 연결이 끊겼어요 — 다시 연결이 필요해요' });
+    else if (auto.conn === 'stale' || !auto.checkedAt || daysBetween(auto.checkedAt.slice(0, 10), today) > NEAR_STALE_DAYS) Object.assign(v, { recheck: true, reason: 'Bilt 자동 확인이 오래됐어요' });
+    else if (auto.cycleEnd === v.cycleEnd) {
+      const differ = ['living', 'housing'].filter(k => auto[k] && auto[k] !== 'unknown' && auto[k] !== v[k]);
+      if (differ.length) Object.assign(v, { recheck: true, reason: '자동 확인과 재윤 확인이 달라요' });
+      else v.autoAgree = auto.checkedAt.slice(0, 10);
+    }
+  }
   return v;
 }
 
@@ -59,4 +73,4 @@ function alertFor(v, today) {
   return { title: 'Bilt 마감 3일 전', body };
 }
 
-module.exports = { read, judge, alertFor, dayLabel, STALE_DAYS };
+module.exports = { read, readAuto, judge, alertFor, dayLabel, STALE_DAYS };

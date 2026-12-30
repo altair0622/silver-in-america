@@ -154,6 +154,8 @@ function refreshPhoneStatus(bankOk) {
   const txs = listTransactions(addDays(`${today.slice(0, 7)}-01`, -40), addDays(today, 45));
   const s = readStore();
   const out = { ...PS.build(copy, txs, today), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
+  // Bilt 카드가 이어져 있으면 이번 주기 상태도 스스로 센다(상태 값만, 금액 없음 — server/bilt-auto.js). 실패해도 폰 결과는 그대로
+  try { require('./bilt-auto.js').refresh(DATA_DIR, s, today); } catch (e) { console.warn('Bilt 자동 확인 못 함', e.code || e.name); }
   putFile(PHONE, JSON.stringify(out));
   return out;
 }

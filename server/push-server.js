@@ -70,7 +70,7 @@ function createServer() {
       if (req.method === 'GET' && where === '/bills') {
         let st = null;
         try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
-        const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv')); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
+        const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv'), Bilt.readAuto(DATA)); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
         return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams, bilt)), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);
