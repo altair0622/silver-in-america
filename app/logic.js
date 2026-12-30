@@ -329,7 +329,7 @@
     + " .m-col.on { background:var(--surface); outline:2px solid var(--accent); outline-offset:-2px; }"
     + " .m-area { height:calc(160px + 4.2em); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }"
     + " .m-top { display:flex; flex-direction:column; align-items:center; max-width:100%; margin-bottom:4px; line-height:1.2; text-align:center; }"
-    + " .m-name { color:var(--y-big-text); font-weight:700; font-size:.9rem; max-width:100%; overflow-wrap:anywhere; word-break:keep-all; } .m-name small { display:block; font-size:.8rem; }"
+    + " .m-name { color:var(--y-big-text); font-weight:700; font-size:.67rem; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .m-name small { display:block; font-size:inherit; }"  // 이름은 한 줄, 낱말을 끊지 않고 넘치면 끝을 … (지안 12-30)
     + " .m-amt { font-size:.75rem; white-space:nowrap; } .m-amt .short { display:none; }"
     + " .m-bar { display:flex; flex-direction:column; gap:2px; width:82%; } .m-bar i { display:block; background:var(--yc); border-radius:3px; min-height:2px; }"
     + " .m-lab { text-align:center; font-weight:700; padding:2px 0 6px; line-height:1.15; } .m-lab small { display:block; font-size:.72rem; font-weight:600; color:var(--muted); }"
