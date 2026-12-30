@@ -261,7 +261,69 @@
     return { rows, avg: rows.reduce((t, r) => t + r.usual, 0) / rows.length, noAmt: [...noAmt] };
   }
 
-  const api = { pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  /*
+   * 앞으로 1년을 '읽히게'(대표 12-30 "잘 읽히지가 않아. 전부 보기가 먼저 기본, 큰돈만이 선택").
+   * rows: [{ ym, total(그 달 진짜 합계), groups: { home, loan, bills, big }, bigs: [{ name, v }] }]
+   * 돌려주는 것: 가장 많은 달·보통 달(가운데 값)과의 차이·'매달 거의 비슷'인지, 매달 나가는 돈 상자(묶음별 한 달 평균, 반올림한 값끼리 더해 맞춤).
+   * '거의 비슷': 가장 많은 달이 보통 달보다 5% 미만이거나 $50 미만으로 많을 때(공과금이 철마다 조금씩 오르내리는 정도).
+   * 노란 칸 문턱(30%)은 한 항목이 지난달보다 튈 때용이라 여기엔 너무 높다 — $3,720 달에 $900 재산세(24%)도 '비슷'이 돼 버림.
+   */
+  const YEAR_SIMILAR_PCT = 0.05, YEAR_SIMILAR_USD = 50;
+  function yearSummary(rows) {
+    if (!rows || !rows.length) return null;
+    const totals = rows.map(r => Number(r.total) || 0);
+    const sorted = [...totals].sort((a, b) => a - b);
+    const typical = sorted.length % 2 ? sorted[(sorted.length - 1) / 2] : (sorted[sorted.length / 2 - 1] + sorted[sorted.length / 2]) / 2;
+    const top = totals.indexOf(Math.max(...totals));
+    const diff = totals[top] - typical;
+    const similar = diff < YEAR_SIMILAR_USD || (typical > 0 && diff / typical < YEAR_SIMILAR_PCT);
+    const box = {};
+    let approx = false;
+    for (const k of ['home', 'loan', 'bills']) {
+      const vs = rows.map(r => Number(r.groups?.[k]) || 0);
+      box[k] = Math.round(vs.reduce((t, v) => t + v, 0) / vs.length);
+      if (Math.max(...vs) - Math.min(...vs) >= 1) approx = true; // 달마다 다르면 평균이라 '약'
+    }
+    box.total = box.home + box.loan + box.bills;
+    return { totals, typical, top, diff, similar, box, approx, max: Math.max(1, ...totals), names: rows[top].bigs?.map(b => b.name) || [] };
+  }
+  // 가로 줄 그림. view: 'all'(기본) | 'big'(큰돈 있는 달만). esc 는 부르는 쪽의 HTML 이스케이프
+  function yearRowsHtml(rows, view, esc, opt = {}) {
+    const s = yearSummary(rows);
+    if (!s) return '';
+    const W = n => `$${Math.round(n).toLocaleString('en-US')}`;
+    const sumWord = opt.partial ? '적어 둔 것만 더해 ' : '';
+    let h = '';
+    if (view !== 'big') {
+      h += s.similar
+        ? `<p class="y-head">매달 거의 비슷해요 · ${sumWord}약 ${W(s.typical)}</p><p class="y-sub">가장 많은 달도 보통 달과 ${W(Math.max(0, s.diff))} 차이예요</p>`
+        : `<p class="y-head">${Number(rows[s.top].ym.slice(5))}월에 가장 많이 나가요 · ${W(s.totals[s.top])}</p><p class="y-sub">보통 달보다 ${W(s.diff)} 많아요${s.names.length ? ` (${esc(s.names.join(', '))})` : ''}</p>`;
+      const parts = [['home', '집'], ['loan', '대출·카드'], ['bills', '공과금·기타']].filter(([k]) => s.box[k] > 0);
+      if (parts.length) {
+        h += `<div class="y-box"><p class="y-boxhead"><b>매달 나가는 돈</b><b>${s.approx ? '약 ' : ''}${W(s.box.total)}</b></p><div class="y-stack" role="img" aria-label="${parts.map(([k, t]) => `${t} ${W(s.box[k])}`).join(', ')}">`
+          + parts.map(([k]) => `<i class="yg-${k}" style="flex-grow:${s.box[k]}"></i>`).join('') + '</div>'
+          + parts.map(([k, t]) => `<p class="y-leg yg-${k}"><span><i></i>${t}</span><span>${W(s.box[k])}</span></p>`).join('') + '</div>';
+      }
+    }
+    const pc = v => `${Math.max(0, (100 * v) / s.max).toFixed(2)}%`;
+    let lastY = rows[0].ym.slice(0, 4);
+    if (rows.some(r => Number(r.groups?.big) > 0)) h += '<p class="y-key"><span><i class="y-usual"></i>매달 나가는 돈</span><span><i class="y-bigbar"></i>가끔 큰돈</span></p>';
+    h += '<ul class="y-rows">';
+    rows.forEach((r, i) => {
+      const big = Number(r.groups?.big) || 0;
+      if (view === 'big' && !big) return;
+      const y = r.ym.slice(0, 4), showY = y !== lastY; // 해가 바뀌는 줄에만 해를 작게
+      lastY = y;
+      const usual = Math.max(0, s.totals[i] - big);
+      h += `<li><span class="y-m">${showY ? `<small>${y}</small>` : ''}${Number(r.ym.slice(5))}월</span>`
+        + `<span class="y-bar" role="img" aria-label="${Number(r.ym.slice(5))}월 ${W(s.totals[i])}">${usual > 0 ? `<i class="y-usual" style="width:${pc(usual)}"></i>` : ''}${big > 0 ? `<i class="y-bigbar" style="width:${pc(big)}"></i>` : ''}</span>`
+        + `<b class="y-t">${W(s.totals[i])}</b>`
+        + (r.bigs?.length ? `<span class="y-bigs">${r.bigs.map(b => `+ ${esc(b.name)}${b.v != null ? ` ${W(b.v)}` : ''}`).join('<br>')}</span>` : '') + '</li>';
+    });
+    return h + '</ul>';
+  }
+
+  const api = { yearSummary, yearRowsHtml, pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, bankSig, candidates, matchMonth, lookalike, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;
