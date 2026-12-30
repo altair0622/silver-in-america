@@ -187,9 +187,11 @@ test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론
   assert.equal(w.upcoming.find(u => u.name === 'INSURECO').edge, true);
   const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00' })), detail: { ...r.detail, payments: [{ date: '2026-12-28', amount: 50, side: 'bank', from: 'Some Bank' }, { date: '2026-12-28', amount: 50, side: 'bilt', pending: true }, { date: '2026-12-03', amount: 200, side: 'bank', from: 'Some Bank' }] }, money: true };
   const h = render(st, { home: 'me' }, v);
-  assert.match(h, /1월 6일까지 · 7일 남음/);
+  // C안(대표 12-30): 제목 밑 '○일까지' 대신 날짜 줄(시작·마감·오늘), 그 아래 남은 날
+  assert.doesNotMatch(h, /1월 6일까지 · 7일 남음/);
+  assert.match(h, /오늘 12월 30일[\s\S]*12월 7일<small>시작<\/small>[\s\S]*<b>1월 6일<\/b><small>마감<\/small>[\s\S]*7일 남음/);
   assert.match(h, /따로 <span class="amt-blue">\$60\.00<\/span> 더 쓰면 안정권이에요/);
-  assert.match(h, /25% = \$250\.00/); assert.match(h, /매달 나가는 돈 · 곧 나감<\/span><b class="">\$30\.00/);
+  assert.match(h, /<b>25%<\/b><small>안정권<\/small><small>\$250\.00<\/small>/); assert.match(h, /매달 나가는 돈 · 곧 나감<\/span><b class="">\$30\.00/);
   assert.match(h, /기다리는 환불 \$100\.00은 따로 쓴 돈에서 뺐어요/);
   // 목록: 환불 기다리는 줄은 흐리게 '안 셈', 따로 쓴 돈 줄들의 합 = 합계
   const own = h.split('내가 따로 쓴 돈 <span class="n">')[1];
@@ -208,6 +210,7 @@ test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론
   assert.match(render(st, { home: 'me' }, { ...v, detail: { ...v.detail, view: { ...w, say: 'afterMonthly', more: 0 } } }), /매달 나가는 돈이 다 나가면 안정권이에요/);
   // 설정 꺼짐(money false): 금액 없이 결론·집 대출·카드값 날짜만
   const off = render(st, { home: 'me' }, { ...ok, money: false }).split('Bilt 카드')[1];
+  assert.match(off, /1월 6일까지 · 7일 남음/); assert.doesNotMatch(off, /오늘 12월 30일/);
   assert.match(off, /✓ 안정권이에요/); assert.match(off, /카드값<\/b><\/div><span class="badge">12월 28일 ✓ 나감/); assert.doesNotMatch(off, /\$\d/);
 });
 
@@ -383,4 +386,47 @@ test('규칙 파일이 바뀌면 화면을 열 때 이미 받은 거래로 다�
   assert.equal(B.readDetail(dir).safe, B.readDetail(dir).living);
   assert.ok(A.refreshIfChanged(dir, storeFile, '2026-12-31'));                 // 날이 바뀜: 다시 계산
   fs.rmSync(dir, { recursive: true });
+});
+
+test('Bilt C안: 날짜 줄(오늘·집 대출 예정/찍힘·양 끝)과 쓴 돈 줄(지금 %는 내림, 눈금 25%·다음 계단, 다시 확인 필요면 숨김)', () => {
+  const { build } = require('../server/phone-status.js');
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
+  const tiers = A.tierList({ minPoints: 250, steps: [{ pct: 25, multiplier: 0.5 }, { pct: 50, multiplier: 0.75 }, { pct: 75, multiplier: 1 }, { pct: 100, multiplier: 1.25 }] });
+  // 지어낸 값: 25% 기준 = $500
+  const page = ({ m = 0, o = 0, up = 0, posted = false, extra = {} }) => {
+    const safe = m + o, say = safe >= 500 ? 'ok' : safe + up >= 500 ? 'afterMonthly' : 'more';
+    const view = { paidM: m, other: o, safeM: m, safeO: o, safeNow: safe, upcoming: [], upCounted: up, say, margin: say === 'ok' ? safe - 500 : 0, more: say === 'more' ? 500 - safe - up : 0 };
+    const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: safe, safe, awaitLeft: 0, awaitItems: [], housing: posted ? 2000 : 0, housingDates: posted ? ['2027-01-02'] : [], base: 2000, line: 500, lines: [], payments: [], view, tiers,
+      housingNext: posted ? null : { from: '2027-01-01', to: '2027-01-04' } };
+    return render(st, { home: 'me' }, { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T11:00', living: say === 'ok' ? 'ok' : 'short', housing: posted ? 'posted' : 'waiting' })), detail, money: true, ...extra }).split('Bilt 카드')[1];
+  };
+  const labs = h => [...h.matchAll(/class="sl-lab"[^>]*><b>(\d+)%<\/b>((?:<small>[^<]*<\/small>)*)/g)].map(x => [x[1], ...[...x[2].matchAll(/<small>([^<]*)/g)].map(y => y[1])].join(' '));
+  // 안정권(31%): 초록 '지금 31%', 눈금 25%(안정권 금액)·50%(다음 계단), 찍힌 돈 먼저·빗금 뒤
+  const ok = page({ m: 360, o: 260, up: 100 });
+  assert.match(ok, /class="ln-lab ok"[^>]*>지금 31%</);
+  assert.deepEqual(labs(ok), ['25 안정권 $500.00', '50 다음 계단']);
+  assert.match(ok, /seg s-paid[\s\S]*seg s-own[\s\S]*seg s-soon/);
+  assert.match(ok, /오늘 12월 30일/); assert.match(ok, /7일 남음 · <span class="sw tl-sw"><\/span>집 대출 1월 1~4일쯤 예정/); assert.match(ok, /class="tl-home"/);
+  // 곧 나갈 돈까지 더해야 안정권: 24.99% 는 25% 로 보이지 않게 내림, 보통 글자색, 빗금은 % 에 안 넣음
+  const after = page({ m: 300, o: 199.95, up: 50 });
+  assert.match(after, /class="ln-lab"[^>]*>지금 24%</); assert.deepEqual(labs(after), ['25 안정권 $500.00', '50 다음 계단']);
+  // 더 써야 함(19%)
+  assert.match(page({ m: 280, o: 100, up: 20 }), /class="ln-lab"[^>]*>지금 19%</);
+  // 50% 넘음(65%): 눈금 25·50·75, 글자는 25%와 다음 계단 75%만(지나간 50%는 눈금만)
+  const over = page({ m: 800, o: 500 });
+  assert.deepEqual(labs(over), ['25 안정권 $500.00', '75 다음 계단']); assert.equal((over.match(/class="sl-tick"/g) || []).length, 3);
+  // 100% 넘음: 꽉 찬 줄, 다음 계단 없음
+  const top = page({ m: 1200, o: 1000 });
+  assert.match(top, /지금 110%/); assert.doesNotMatch(top, /다음 계단<\/small>/); assert.match(top, /seg s-paid" style="width:[\d.]+%"><\/span><span class="seg s-own" style="width:[\d.]+%/);
+  // 집 대출 찍힘: 찍힌 날 표시, 노란 구간 없음
+  const posted = page({ m: 360, o: 260, posted: true });
+  assert.match(posted, /class="tl-hit"/); assert.match(posted, /✓ 집 대출 1월 2일/); assert.doesNotMatch(posted, /tl-home/);
+  // 연결 끊김(다시 확인 필요): '지금 %'·'다음 계단' 숨김, 날짜 줄은 남음
+  const broken = page({ m: 360, o: 260, extra: { recheck: true, reason: '은행 연결이 끊겼어요' } });
+  assert.doesNotMatch(broken, /지금 \d+%/); assert.doesNotMatch(broken, /다음 계단/); assert.match(broken, /오늘 12월 30일/);
+  // 오늘이 시작일·마감일: 동그라미가 양 끝(0%·100%), 마감일이면 '오늘 마감'
+  assert.match(page({ m: 360, o: 260, extra: { daysLeft: 30 } }), /class="tl-dot" style="left:0\.0%/);
+  const last = page({ m: 360, o: 260, extra: { daysLeft: 0 } });
+  assert.match(last, /class="tl-dot" style="left:100\.0%/); assert.match(last, /오늘 마감/); assert.match(last, /오늘 1월 6일/);
 });

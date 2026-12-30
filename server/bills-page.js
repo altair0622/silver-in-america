@@ -30,6 +30,18 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .bar { display:flex; height:28px; border-radius:8px; background:var(--surface); border:2px solid var(--muted); overflow:hidden; margin:0 0 12px; }
 .bar .seg { display:block; height:100%; } .s-paid { background:var(--accent); } .s-own { background:var(--ok); } .s-rest { background:var(--surface); border:2px solid var(--muted); }
 .s-soon { background:repeating-linear-gradient(135deg, var(--accent) 0 5px, transparent 5px 10px); opacity:.55; }
+.ln-h { font-weight:700; margin:16px 0 2px; } .tl, .sl { margin:0 4px; } .ln-top, .sl-labs { position:relative; } .ln-top { height:1.7em; }
+.ln-lab, .sl-lab { position:absolute; top:0; transform:translateX(calc(-1 * var(--p))); white-space:nowrap; font-weight:700; } .ln-lab.ok { color:var(--ok); }
+.tl-track, .sl-track { position:relative; height:14px; border-radius:7px; background:color-mix(in srgb, var(--muted) 28%, transparent); }
+.tl-past { position:absolute; left:0; top:0; bottom:0; border-radius:7px; background:var(--muted); }
+.tl-home, .tl-sw { background:#e0a000; } .tl-home { position:absolute; top:3px; bottom:3px; border-radius:3px; } .tl-sw { display:inline-block; width:14px; height:14px; vertical-align:-2px; margin-right:4px; }
+.tl-dot, .tl-hit { position:absolute; top:50%; width:22px; height:22px; margin-top:-11px; border-radius:50%; transform:translateX(calc(-1 * var(--p))); }
+.tl-dot { background:var(--muted); border:4px solid var(--bg); box-shadow:0 0 0 2px var(--muted); } .tl-hit { width:14px; height:14px; margin-top:-7px; background:var(--ok); border:2px solid var(--bg); }
+.tl-ends { display:flex; justify-content:space-between; margin-top:8px; line-height:1.25; } .tl-ends span { display:flex; flex-direction:column; } .tl-ends span:last-child { text-align:right; }
+.tl-ends small, .sl-lab small { color:var(--muted); font-size:.85rem; font-weight:400; } .tl-note { margin:8px 0 4px; color:var(--muted); }
+.sl-track { display:flex; overflow:visible; } .sl-track .seg { height:100%; } .sl-track .seg:first-child { border-radius:7px 0 0 7px; }
+.sl-tick { position:absolute; top:-6px; bottom:-6px; width:3px; background:var(--text); border-radius:2px; transform:translateX(calc(-1 * var(--p))); }
+.sl-labs { height:4.1em; margin:8px 0 10px; } .sl-lab { display:flex; flex-direction:column; align-items:center; line-height:1.2; font-size:.95rem; }
 .leg { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin:8px 0; } .leg b { margin-left:auto; white-space:nowrap; }
 .sw { width:18px; height:18px; border-radius:4px; flex:none; }
 .kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); } .tier { border-top:1px solid var(--muted); margin-top:12px; padding-top:8px; } .tier .tier-next { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.1rem; margin:6px 0; } .tier small { display:block; color:var(--muted); font-size:.92rem; } .tier .ok { color:var(--ok); } details.tiers summary { font-weight:700; margin:10px 0 4px; cursor:pointer; } details.tiers ul { list-style:none; padding:0; margin:0; } details.tiers li { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; border:1px solid var(--muted); border-radius:10px; padding:10px 12px; margin:8px 0; } details.tiers li.here { border:2px solid var(--ok); } details.tiers li.next { border:2px solid var(--accent); } .kv small { flex-basis:100%; color:var(--muted); font-size:.92rem; margin-top:-6px; } .kv small.bad { color:var(--bad); }
@@ -226,6 +238,60 @@ function tierHtml(v, d, w) {
   return h + '</ul></details></div>';
 }
 
+// Bilt 칸 C안(대표 12-30): 날짜 줄 + 쓴 돈 줄. 글자 위치는 left:p% + translateX(-p%) 라 양 끝에서도 칸 밖으로 안 나간다
+const dayNum = iso => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
+const isoOf = n => new Date(n * 864e5).toISOString().slice(0, 10);
+const at = (p, cls, inner, extra = '') => `<span class="${cls}" style="left:${p.toFixed(1)}%;--p:${p.toFixed(1)}%${extra}">${inner}</span>`;
+function dateLineHtml(v, d) {
+  if (!d.cycleStart || !v.cycleEnd || !(v.daysLeft >= 0)) return '';
+  const s0 = dayNum(d.cycleStart), e0 = dayNum(v.cycleEnd), span = Math.max(1, e0 - s0), t = e0 - v.daysLeft;
+  const pos = n => Math.max(0, Math.min(100, (100 * (n - s0)) / span));
+  const today = pos(t), posted = d.housing > 0 && v.housing === 'posted' && (d.housingDates || []).length;
+  let track = `<span class="tl-past" style="width:${today.toFixed(1)}%"></span>`, note = '';
+  if (posted) {
+    const hd = d.housingDates[0];
+    if (dayNum(hd) >= s0 && dayNum(hd) <= e0) track += at(pos(dayNum(hd)), 'tl-hit', '');
+    note = `<span class="ok">✓ 집 대출 ${dl(hd)}</span>`;
+  } else if (d.housingNext) {
+    const a = Math.max(s0, dayNum(d.housingNext.from)), b = Math.min(e0, dayNum(d.housingNext.to));
+    if (a <= b) track += `<span class="tl-home" style="left:${pos(a).toFixed(1)}%;width:${Math.max(2, pos(b + 1) - pos(a)).toFixed(1)}%"></span>`;
+    const r = d.housingNext, one = r.from === r.to, same = r.from.slice(0, 7) === r.to.slice(0, 7);
+    note = `<span class="sw tl-sw"></span>집 대출 ${one ? dl(r.from) : same ? dl(r.from).replace(/일$/, `~${Number(r.to.slice(8, 10))}일`) : `${dl(r.from)}~${dl(r.to)}`}쯤 예정`;
+  }
+  track += at(today, 'tl-dot', '');
+  return '<p class="ln-h">날짜</p><div class="tl">'
+    + `<div class="ln-top">${at(today, 'ln-lab', `오늘 ${dl(isoOf(t))}`)}</div>`
+    + `<div class="tl-track" role="img" aria-label="${dl(d.cycleStart)} 시작, ${dl(v.cycleEnd)} 마감, 오늘 ${dl(isoOf(t))}">${track}</div>`
+    + `<div class="tl-ends"><span>${dl(d.cycleStart)}<small>시작</small></span><span><b>${dl(v.cycleEnd)}</b><small>마감</small></span></div></div>`
+    + `<p class="tl-note">${v.daysLeft ? `${v.daysLeft}일 남음` : '<b class="bad">오늘 마감</b>'}${note ? ` · ${note}` : ''}</p>`;
+}
+// 쓴 돈 줄: 0~(다음 계단 + 10%p). 찍힌 돈(나감·따로 쓴 돈) 먼저, 곧 나갈 돈(빗금)은 그 뒤. '지금 ○%'는 결론과 같은 돈(safeNow)을 내림
+function spendLineHtml(v, d) {
+  const w = d.view, line = d.line;
+  if (!(line > 0)) return '';
+  const toPct = x => (25 * Math.max(0, x)) / line;
+  const a = Math.max(0, w.safeM), c = Math.max(0, w.safeO), b = Math.max(0, Number(w.upCounted) || 0);
+  const nowPct = toPct(w.safeNow != null ? w.safeNow : a + c), ext = toPct(a + c + b);
+  const steps = [...new Set([25, ...((d.tiers && d.tiers.steps) || []).map(x => x.pct), 50, 75, 100])].sort((x, y) => x - y);
+  const next = steps.find(x => x > Math.max(nowPct, 25)); // 25% 아래면 25%(안정권)와 그다음 계단을 보임
+  const max = next != null ? next + 10 : Math.max(steps[steps.length - 1] + 10, ext);
+  const ticks = steps.filter(x => x <= (next != null ? next : steps[steps.length - 1]));
+  const pos = x => Math.max(0, Math.min(100, (100 * x) / max));
+  let left = 0;
+  const seg = (cls, x) => { const wd = Math.max(0, Math.min(100 - left, pos(toPct(x)))); left += wd; return wd > 0 ? `<span class="seg ${cls}" style="width:${wd.toFixed(1)}%"></span>` : ''; };
+  const bar = seg('s-paid', a) + seg('s-own', c) + seg('s-soon', b);
+  const show = !v.recheck && v.living !== 'unknown';
+  const shown = Math.floor(nowPct + 1e-9);
+  let h = '<p class="ln-h">쓴 돈</p><div class="sl">';
+  if (show) h += `<div class="ln-top">${at(pos(nowPct), `ln-lab${w.say === 'ok' ? ' ok' : ''}`, `지금 ${shown}%`)}</div>`;
+  h += `<div class="sl-track" role="img" aria-label="${show ? `지금 ${shown}%, ` : ''}25% 기준 ${usd(line)}, 나감 ${usd(a)}, 따로 쓴 돈 ${usd(c)}, 곧 나감 ${usd(b)}">${bar}`
+    + ticks.map(x => at(pos(x), 'sl-tick', '')).join('') + '</div><div class="sl-labs">'
+    // 글자는 25%(안정권)와 다음 계단에만 — 지나간 계단(예: 50%)은 눈금만(글자를 크게 한 폰 390에서 겹쳐서)
+    + ticks.filter(x => x === 25 || x === next || (next == null && x === ticks[ticks.length - 1])).map(x => at(pos(x), 'sl-lab', `<b>${x}%</b>${x === 25 ? `<small>안정권</small><small>${usd(line)}</small>` : x === next && show ? '<small>다음 계단</small>' : ''}`)).join('')
+    + '</div></div>';
+  return h;
+}
+
 function biltMoneyHtml(v, d) {
   const w = d.view;
   let h = '';
@@ -235,13 +301,7 @@ function biltMoneyHtml(v, d) {
       : w.say === 'afterMonthly' ? '<p class="bilt-say">매달 나가는 돈이 다 나가면 안정권이에요</p>'
       : `<p class="bilt-say">따로 <span class="amt-blue">${usd(w.more)}</span> 더 쓰면 안정권이에요</p>`;
   }
-  // 25% 기준까지의 막대: 나감(진한 파랑)·곧 나감(빗금)·따로 쓴 돈(초록)·남은 칸(흰색). 넘으면 꽉 참
-  const pc = x => `${Math.max(0, Math.min(100, (100 * x) / (d.line || 1))).toFixed(1)}%`;
-  // 이미 찍힌 돈(나감·따로 쓴 돈)이 막대를 먼저 채우고, 곧 나갈 돈은 남은 칸만큼(25%를 넘으면 빗금이 줄어든다)
-  const a = Math.max(0, w.safeM), c = Math.min(Math.max(0, w.safeO), Math.max(0, d.line - a)), b = Math.min(w.upCounted, Math.max(0, d.line - a - c));
-  h += `<p class="bar-top">25% = ${usd(d.line)}</p>`
-    + `<div class="bar" role="img" aria-label="25% 기준 ${usd(d.line)} 중 매달 나감 ${usd(a)}, 곧 나감 ${usd(w.upCounted)}, 따로 쓴 돈 ${usd(Math.max(0, w.safeO))}">`
-    + `<span class="seg s-paid" style="width:${pc(a)}"></span><span class="seg s-soon" style="width:${pc(b)}"></span><span class="seg s-own" style="width:${pc(c)}"></span></div>`;
+  h += dateLineHtml(v, d) + spendLineHtml(v, d);
   const row = (cls, name, val, strong) => `<div class="leg"><span class="sw ${cls}"></span><span>${name}</span><b class="${strong || ''}">${val}</b></div>`;
   h += row('s-paid', '매달 나가는 돈 · 나감', usd(w.safeM)) + row('s-soon', '매달 나가는 돈 · 곧 나감', usd(w.upCounted))
     + row('s-own', '내가 따로 쓴 돈', usd(w.safeO)) + row('s-rest', '더 쓸 돈', w.more ? usd(w.more) : '없음', 'amt-blue');
@@ -343,7 +403,8 @@ function biltPlainHtml(v, d) {
 
 function biltHtml(v, cardItems) {
   let h = '<div class="box bilt"><h2 style="margin:0">Bilt 카드</h2>';
-  if (v.cycleEnd && v.daysLeft >= 0) h += `<p class="muted" style="margin-top:2px">${dl(v.cycleEnd)}까지 · ${v.daysLeft ? `${v.daysLeft}일 남음` : '오늘 마감'}</p>`;
+  const dLine = v.detail && v.detail.cycleEnd === v.cycleEnd && v.detail.view && v.money && v.detail.cycleStart;
+  if (!dLine && v.cycleEnd && v.daysLeft >= 0) h += `<p class="muted" style="margin-top:2px">${dl(v.cycleEnd)}까지 · ${v.daysLeft ? `${v.daysLeft}일 남음` : '오늘 마감'}</p>`;
   const d = v.detail && v.detail.cycleEnd === v.cycleEnd ? v.detail : null;
   if (v.recheck) h += `<p class="bad"><b>다시 확인 필요</b> — ${esc(v.reason)}</p>`;
   if (d && d.view && v.money) h += biltMoneyHtml(v, d);
