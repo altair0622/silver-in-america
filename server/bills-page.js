@@ -31,7 +31,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .s-soon { background:repeating-linear-gradient(135deg, var(--accent) 0 5px, transparent 5px 10px); opacity:.55; }
 .leg { display:flex; align-items:center; gap:10px; font-size:1.1rem; margin:8px 0; } .leg b { margin-left:auto; white-space:nowrap; }
 .sw { width:18px; height:18px; border-radius:4px; flex:none; }
-.kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); }
+.kv { border-top:1px solid var(--muted); margin-top:12px; padding-top:6px; } .kv div { display:flex; justify-content:space-between; gap:10px; flex-wrap:wrap; font-size:1.05rem; margin:8px 0; } .kv .ok { color:var(--ok); } .kv small { flex-basis:100%; color:var(--muted); font-size:.92rem; margin-top:-6px; } .kv small.bad { color:var(--bad); }
 .bilt details { margin-top:12px; } .bilt summary { font-size:1.1rem; font-weight:700; cursor:pointer; padding:8px 0; }
 .bilt h3 { display:flex; justify-content:space-between; font-size:1.05rem; margin:12px 0 4px; }
 ul.bl { list-style:none; padding:0; margin:0; } ul.bl li { display:flex; justify-content:space-between; gap:10px; padding:6px 0 6px 12px; border-top:1px solid var(--muted); }
@@ -195,6 +195,7 @@ function render(st, q, bilt) {
 const BL = { ok: ['paid', '✓ 됨'], tight: ['pick', '아슬'], short: ['missed', '모자람'], unknown: ['wait', '모름'] };
 const BH = { posted: ['paid', '✓ 찍힘'], waiting: ['wait', '아직'], unknown: ['wait', '모름'] };
 const dl = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+const r2c = n => Math.round(n * 100) / 100;
 const usd = n => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 // 생활비에 안 들어가는 줄을 우리말로(대표 12-30). 납부는 − 대신 '냈음'
 const isLateFee = l => /LATE/i.test(l.name || '') && !/REVERSAL|REFUND|CREDIT/i.test(l.name || '') && l.amount > 0;
@@ -202,7 +203,7 @@ const isLateBack = l => /LATE/i.test(l.name || '') && (/REVERSAL|REFUND|CREDIT/i
 function outName(l) {
   const n = String(l.name || ''), abs = usd(Math.abs(l.amount));
   if (l.kind === 'payment' || (l.kind === 'pending' && l.amount < 0)) return { name: /AUTOPAY/i.test(n) ? '카드값 자동 납부' : '카드값 납부', note: l.kind === 'pending' ? '처리 중' : '✓ 냄', amt: `${abs} 냈음` };
-  if (/INTEREST/i.test(n)) return l.amount < 0 ? { name: '이자 돌려받음', note: '', amt: abs } : { name: '이자', note: '카드값에 더해짐', amt: abs };
+  if (/INTEREST/i.test(n)) return l.amount < 0 ? { name: '이자 돌려받음', note: '', amt: abs } : { name: '이자', note: '다음 카드값에 더해짐', amt: abs };
   if (isLateBack(l)) return { name: '연체료 취소', note: '돌려받음', amt: abs };
   if (isLateFee(l)) return { name: '연체료', note: '카드값에 더해짐', amt: abs };
   if (l.kind === 'fee') return { name: l.amount < 0 ? '수수료 돌려받음' : '수수료', note: l.amount < 0 ? '' : '카드값에 더해짐', amt: abs };
@@ -234,15 +235,28 @@ function biltMoneyHtml(v, d) {
   if (d.awaitLeft > 0) h += `<p class="muted">기다리는 환불 ${usd(d.awaitLeft)}은 ${[d.awaitOther > 0 && '따로 쓴 돈', d.awaitMonthly > 0 && '매달 나가는 돈'].filter(Boolean).join('·')}에서 뺐어요</p>`;
   // 집 대출·카드값
   h += '<div class="kv">';
-  h += d.housing > 0 && v.housing === 'posted'
-    ? `<div><span>집 대출</span><b class="ok">✓ ${d.housingDates.map(dl).join(', ')} ${usd(d.housing)}</b></div>`
-    : `<div><span>집 대출</span><span class="muted">아직 · 지난번 ${usd(d.base)}로 계산</span></div>`;
+  const span = r => (r.from === r.to ? dl(r.from) : r.from.slice(0, 7) === r.to.slice(0, 7) ? `${dl(r.from)}`.replace(/일$/, `~${Number(r.to.slice(8, 10))}일`) : `${dl(r.from)}~${dl(r.to)}`);
+  if (d.housing > 0 && v.housing === 'posted') h += `<div><span>집 대출</span><b class="ok">✓ ${d.housingDates.map(dl).join(', ')} ${usd(d.housing)}</b></div>`;
+  else {
+    h += `<div><span>집 대출</span><b>${d.housingNext ? `${span(d.housingNext)}쯤 예정` : '아직'}</b><small>지난번 ${usd(d.base)}로 계산</small>`;
+    if (v.daysLeft >= 0 && v.daysLeft <= 2) h += '<small class="bad">마감 전에 확인해 주세요</small>';
+    h += '</div>';
+  }
   const homeOut = (d.payments || []).find(p => p.housing);
   const pays = (d.payments || []).filter(p => !p.housing);
   const main = pays.find(p => p.side === 'bank') || pays.find(p => p.side === 'bilt');
-  // 카드값: 같은 쪽(통장) 최근 두 번 — 작은 자동 납부만 보이면 얼마 나갔는지 모른다(대표 12-30)
-  const shown = main ? [main, ...pays.filter(p => p.side === main.side && p !== main).slice(0, 1)] : [];
-  shown.forEach((p, k) => { h += `<div><span>${k ? '' : '카드값'}</span><b class="${p.pending ? '' : 'ok'}">${p.pending ? '' : '✓ '}${dl(p.date)} ${usd(p.amount)}${p.pending ? ' · 처리 중' : ''}</b></div>`; });
+  // 카드값 두 줄(대표 12-30 "어느 기간에 쓴 돈인지 헷갈림"): 지난 것 = 어느 기간에 쓴 돈, 다음 것 = 이번 기간에 지금까지 쌓인 돈
+  const range = (a, b) => `${dl(a)}~${dl(b)}`;
+  if (main) {
+    const earlier = main.forStart && pays.some(p => p !== main && p.side === main.side && p.date >= main.forStart && p.date < main.date);
+    h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${main.pending ? '' : '✓ '}${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</b>`
+      + (main.forStart ? `<small>${range(main.forStart, main.forEnd)}에 쓴 돈${earlier ? '의 남은 금액' : ''}</small>` : '') + '</div>';
+  }
+  if (d.cardNext && d.cycleStart) {
+    // 쌓인 돈: 처리된 사용 + 이자·수수료 − 환불. 납부·처리 중·집 대출(상계됨)은 안 셈
+    const owed = r2c(d.lines.filter(l => ['living', 'refund', 'fee', 'excluded', 'review'].includes(l.kind)).reduce((s, l) => s + l.amount, 0));
+    h += `<div><span></span><b>${span(d.cardNext)}쯤 예정 · 지금까지 ${usd(owed)}</b><small>${range(d.cycleStart, d.cycleEnd)}에 쓴 돈</small></div>`;
+  }
   h += '</div>';
   const biltSide = pays.find(p => p.side === 'bilt');
   if (main && main.side === 'bank' && biltSide) h += `<p class="muted">Bilt 쪽: ${dl(biltSide.date)} ${biltSide.pending ? '처리 중이에요' : '받았어요'}</p>`;

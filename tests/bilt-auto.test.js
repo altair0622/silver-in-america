@@ -197,8 +197,7 @@ test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론
   const sum = [...own.split('</ul>')[0].matchAll(/<span class="n">(−?)\$([\d.,]+)<\/span>/g)].reduce((t, m) => t + (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')), 0);
   assert.equal(sum, 40);
   // 카드값 최근 두 번
-  assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><\/div><div><span><\/span><b class="ok">✓ 12월 3일 \$200\.00/);
-  assert.match(h, /아직 · 지난번 \$1,000\.00로 계산/); assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00/);
+  assert.match(h, /집 대출<\/span><b>아직<\/b><small>지난번 \$1,000\.00로 계산/); assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00/);
   assert.match(h, /<details><summary>가게마다 보기<\/summary>[\s\S]*GYMCO <small>12월 20일 예정[\s\S]*INSURECO <small>1월 5일 예정 · 마감에 걸릴 수 있음[\s\S]*처리 중이라 아직 안 센 것[\s\S]*CAFE/);
   assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/);
   // 다시 확인 필요면 결론 숨김
@@ -275,7 +274,7 @@ test('목록 맨 아래: 처리 중 물건값 / 생활비에 안 들어가는 �
   const h = render(st, { home: 'me' }, v);
   assert.doesNotMatch(h, /아직 안 센 것<\/h3>[\s\S]*Interest/); // 예전 묶음 이름·영어 이름 없음
   assert.match(h, /처리 중이라 아직 안 센 것<\/h3><ul class="bl dim"><li class=""><span>CAFE <small>12월 29일 · 처리 중/);
-  assert.match(h, /생활비에 안 들어가는 것<\/h3>[\s\S]*이자 <small>12월 7일 · 카드값에 더해짐[\s\S]*카드값 자동 납부 <small>12월 28일 · 처리 중<\/small><\/span><span class="n">\$3\.00 냈음/);
+  assert.match(h, /생활비에 안 들어가는 것<\/h3>[\s\S]*이자 <small>12월 7일 · 다음 카드값에 더해짐[\s\S]*카드값 자동 납부 <small>12월 28일 · 처리 중<\/small><\/span><span class="n">\$3\.00 냈음/);
   assert.match(h, /<p class="muted">하실 일 없음<\/p>/);
   // 연체료가 취소 안 됐으면 '하실 일 없음' 대신 확인 필요, 취소됐으면 우리말로 둘 다
   const late = render(st, { home: 'me' }, { ...v, detail: { ...detail, lines: [...lines, { date: '2026-12-08', name: 'LATE PAYMENT FEE', amount: 40, kind: 'fee' }] } });
@@ -284,4 +283,38 @@ test('목록 맨 아래: 처리 중 물건값 / 생활비에 안 들어가는 �
   assert.match(back, /연체료 <small>12월 8일 · 카드값에 더해짐[\s\S]*연체료 취소 <small>12월 8일 · 돌려받음/); assert.match(back, /하실 일 없음/);
   // 연결이 끊겼으면 '하실 일 없음' 안 씀
   assert.doesNotMatch(render(st, { home: 'me' }, { ...v, recheck: true, reason: 'x' }), /하실 일 없음/);
+});
+
+test('집 대출 다음 예정: 지난 날짜로 매달 1일쯤, 쉬는 날이면 다음 영업일까지 범위', () => {
+  assert.deepEqual(A.nextHousing(['2026-11-02', '2026-12-01'], null), { from: '2027-01-01', to: '2027-01-04' }); // 1/1 금 새해, 주말 → 월 4일
+  assert.deepEqual(A.nextHousing(['2027-01-04', '2027-02-01'], null), { from: '2027-03-01', to: '2027-03-01' }); // 월요일 평일
+  assert.deepEqual(A.nextHousing(['2027-07-01', '2027-08-02'], null), { from: '2027-09-01', to: '2027-09-01' });
+  assert.deepEqual(A.nextHousing(['2026-08-03'], null), { from: '2026-09-03', to: '2026-09-03' });
+  assert.deepEqual(A.nextHousing(['2026-11-02', '2026-12-01'], '2027-01-06'), { from: '2027-02-01', to: '2027-02-01' }); // 이번 주기에 이미 나갔으면 그다음
+  assert.equal(A.nextHousing([], null), null);
+  assert.equal(A.businessDay('2026-09-07'), false); // 노동절
+  assert.deepEqual(A.nextCardPay('2026-12-28'), { from: '2027-01-27', to: '2027-01-28' });
+});
+
+test('카드값 두 줄·집 대출 날짜: 지난 것은 어느 기간에 쓴 돈, 다음 것은 쯤 예정과 지금까지 쌓인 돈(환불 빼고 이자 넣고 납부 안 셈)', () => {
+  const { build } = require('../server/phone-status.js');
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
+  const lines = [{ date: '2026-12-07', name: 'Interest Charge', amount: 2, kind: 'fee' }, { date: '2026-12-10', name: 'GROCER', amount: 300, kind: 'living' },
+    { date: '2026-12-12', name: 'SHOP', amount: -20, kind: 'refund' }, { date: '2026-12-28', name: 'Autopay Payment', amount: -50, kind: 'pending' },
+    { date: '2026-12-20', name: 'CAFE', amount: 9, kind: 'pending' }, { date: '2026-12-02', name: 'HOME', amount: 1000, kind: 'housing' }];
+  const view = { paidM: 0, other: 280, safeM: 0, safeO: 280, safeNow: 280, upcoming: [], upCounted: 0, say: 'ok', margin: 30, more: 0 };
+  const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: 280, safe: 280, awaitLeft: 0, awaitItems: [], housing: 0, housingDates: [], base: 1000, line: 250, lines, view,
+    payments: [{ date: '2026-12-28', amount: 50, side: 'bank', forStart: '2026-11-07', forEnd: '2026-12-06' }, { date: '2026-12-03', amount: 200, side: 'bank', forStart: '2026-10-07', forEnd: '2026-11-06' }],
+    housingNext: { from: '2027-01-01', to: '2027-01-04' }, cardNext: { from: '2027-01-27', to: '2027-01-28' } };
+  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T11:00', living: 'ok', housing: 'waiting' })), detail, money: true };
+  const h = render(st, { home: 'me' }, v);
+  assert.match(h, /집 대출<\/span><b>1월 1~4일쯤 예정<\/b><small>지난번 \$1,000\.00로 계산<\/small><\/div>/);
+  assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><small>11월 7일~12월 6일에 쓴 돈의 남은 금액<\/small>/);
+  assert.match(h, /<b>1월 27~28일쯤 예정 · 지금까지 \$282\.00<\/b><small>12월 7일~1월 6일에 쓴 돈<\/small>/); // 300 − 20 + 2
+  assert.doesNotMatch(h, /마감 전에 확인해 주세요/);
+  const late = render(st, { home: 'me' }, { ...v, daysLeft: 2 });
+  assert.match(late, /<small class="bad">마감 전에 확인해 주세요<\/small>/);
+  const done = render(st, { home: 'me' }, { ...v, housing: 'posted', detail: { ...detail, housing: 1000, housingDates: ['2027-01-04'] } });
+  assert.match(done, /집 대출<\/span><b class="ok">✓ 1월 4일 \$1,000\.00/);
 });

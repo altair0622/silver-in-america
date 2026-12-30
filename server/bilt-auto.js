@@ -12,6 +12,34 @@ const pad = n => String(n).padStart(2, '0');
 const ymd = (y, m, d) => { const t = new Date(Date.UTC(y, m - 1, d)); return `${t.getUTCFullYear()}-${pad(t.getUTCMonth() + 1)}-${pad(t.getUTCDate())}`; };
 
 // 오늘이 든 주기: startDay(예: 7)부터 다음 달 endDay(예: 6)까지, 양 끝 포함
+// 은행 쉬는 날: 주말 + 연방 공휴일(일요일이면 월요일 대체). 날짜를 박지 않고 규칙으로 센다
+const dow = s => new Date(`${s}T00:00:00Z`).getUTCDay();
+function bankHoliday(s) {
+  const [y, m, d] = s.split('-').map(Number), w = dow(s), nth = Math.ceil(d / 7), last = d + 7 > new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const fixed = [[1, 1], [6, 19], [7, 4], [11, 11], [12, 25]];
+  if (fixed.some(([fm, fd]) => fm === m && (fd === d || (fd + 1 === d && w === 1)))) return true; // 그날 또는 일요일 대체 월요일
+  if (w === 1 && ((m === 1 && nth === 3) || (m === 2 && nth === 3) || (m === 5 && last) || (m === 9 && nth === 1) || (m === 10 && nth === 2))) return true;
+  return w === 4 && m === 11 && nth === 4;
+}
+const businessDay = s => dow(s) !== 0 && dow(s) !== 6 && !bankHoliday(s);
+const addMonth = (s, k = 1) => { const [y, m, d] = s.split('-').map(Number); return ymd(y, m + k, d); };
+
+// 집 대출 다음 예정(지안 12-30): 지난번 날짜들의 가장 이른 날(예: 매달 1일쯤)에서 그달이 쉬는 날이면 다음 영업일까지 범위
+function nextHousing(seen, after) {
+  const ds = [...new Set(seen)].filter(Boolean).sort();
+  if (!ds.length) return null;
+  const day = Math.min(...ds.map(x => Number(x.slice(8, 10))));
+  let [y, m] = ds[ds.length - 1].split('-').map(Number);
+  let from = ymd(y, m + 1, day);
+  while (after && from <= after) { [y, m] = from.split('-').map(Number); from = ymd(y, m + 1, day); }
+  let to = from;
+  for (let k = 0; k < 7 && !businessDay(to); k++) to = addDaysUTC(to, 1);
+  return { from, to };
+}
+
+// 카드값 다음 예정: 지난번 한 번 + 한 달. Plaid 날짜가 하루쯤 늦어 하루 앞까지 범위('쯤')
+const nextCardPay = last => (last ? { from: addDaysUTC(addMonth(last), -1), to: addMonth(last) } : null);
+
 function cycleOf(rule, today) {
   const [y, m, d] = today.split('-').map(Number);
   const s = Number(rule.cycle.startDay), e = Number(rule.cycle.endDay);
@@ -220,10 +248,19 @@ function refresh(dataDir, store, today) {
     .map(t => ({ date: t.date, amount: Math.abs(t.amount), side: ids.includes(t.accountId) ? 'bilt' : 'bank', pending: Boolean(t.pending), from: ids.includes(t.accountId) ? '' : store.accounts[t.accountId]?.institution || '' }))
     // 통장에서 나간 'BILT CARD' 중 집 대출 줄과 같은 금액은 집 대출(카드값 아님, 지안 12-30)
     .map(p => ({ ...p, housing: p.side === 'bank' && housingAmounts.some(h => Math.abs(h - p.amount) < 0.005) }))
-    .sort((a, b) => b.date.localeCompare(a.date));
+    .sort((a, b) => b.date.localeCompare(a.date))
+    // 이 납부가 어느 기간에 쓴 돈인가: 납부일이 든 주기의 바로 앞 주기
+    .map(p => { const c = cycleOf(rule, p.date); const f = cycleOf(rule, addDaysUTC(c.start, -1)); return { ...p, forStart: f.start, forEnd: f.end }; });
+  // 집 대출이 나간 날들(통장 쪽, 없으면 Bilt 쪽) — 다음 예정일 어림용, 최근 120일
+  const since120 = addDaysUTC(today, -120);
+  const bankHome = all.filter(t => !ids.includes(t.accountId) && t.date >= since120 && !t.pending && t.amount > 0 && /\bBILT\b/i.test(t.name || '') && housingAmounts.some(h => Math.abs(h - t.amount) < 0.005)).map(t => t.date);
+  const biltHome = (detail?.lines || []).filter(l => l.kind === 'housing').map(l => l.date);
+  const housingNext = nextHousing(bankHome.length ? bankHome : biltHome, out.housing === 'posted' ? out.cycleEnd : null);
+  const lastBank = payments.find(p => p.side === 'bank' && !p.housing && !p.pending);
+  const cardNext = nextCardPay(lastBank?.date);
   put('bilt-auto.json', out); // 상태 값만
-  put('bilt-detail.json', { cycleStart: out.cycleStart, cycleEnd: out.cycleEnd, checkedAt: out.checkedAt, ...(detail || {}), payments }); // 금액 — 대표 댁 화면 전용
+  put('bilt-detail.json', { cycleStart: out.cycleStart, cycleEnd: out.cycleEnd, checkedAt: out.checkedAt, ...(detail || {}), payments, housingNext, cardNext }); // 금액 — 대표 댁 화면 전용
   return out;
 }
 
-module.exports = { compute, refresh, cycleOf };
+module.exports = { compute, refresh, cycleOf, nextHousing, nextCardPay, businessDay };
