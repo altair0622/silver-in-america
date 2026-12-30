@@ -41,6 +41,12 @@ test('Plaid 처럼 상계 줄이 집 대출 이름에 음수로 와도 환불로
   assert.deepEqual([r.living, r.housing], ['ok', 'posted']);
 });
 
+test('Plaid 카드값 납부 줄 이름이 그냥 "PAYMENT" 여도 환불로 빼지 않는다', () => {
+  const base = [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-11', 'PHONECO', 300)];
+  assert.equal(A.compute(rule, [...base, t('2026-12-12', 'PAYMENT', -900)], '2026-12-30').living, 'ok');
+  assert.equal(A.compute(rule, [...base, t('2026-12-12', 'SHOP PAYMENT REFUND', -200)], '2026-12-30').living, 'short'); // 진짜 환불은 뺌
+});
+
 test('환불될 수 있는 지출만으로 넘기면 아슬, 환불은 처리된 주기에서 뺀다', () => {
   const base = [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-11', 'PHONECO', 100)];
   assert.equal(A.compute(rule, [...base, t('2026-12-12', 'SHOES', 200)], '2026-12-30').living, 'tight');

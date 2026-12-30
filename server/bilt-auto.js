@@ -43,7 +43,8 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
     if (t.amount < 0 && has(t, kinds.housing?.nameContains)) continue;
     if (t.amount > 0 && has(t, kinds.housing?.nameContains)) { housing += t.amount; continue; }
     if (has(t, kinds.feeOrInterest?.nameContains)) continue;                         // 수수료·이자(면제 credit 포함) 안 셈
-    if (t.amount < 0 && has(t, kinds.cardPayment?.nameContains)) continue;           // 카드값 납부 안 셈
+    // 카드값 납부 안 셈 — Plaid 에서는 이름이 그냥 "PAYMENT" 로 온다(12-30 실제 거래로 확인, 규칙 목록에 없던 이름)
+    if (t.amount < 0 && (has(t, kinds.cardPayment?.nameContains) || /^PAYMENT$/i.test(String(t.name || '').trim()))) continue;
     if (t.amount > 0 && NOT_ELIGIBLE.test(`${t.name} ${t.merchant}`)) continue;
     if (t.amount > 0 && NEEDS_REVIEW.test(`${t.name} ${t.merchant}`)) { review += t.amount; continue; }
     living += t.amount;                                                                // 나머지 사용(+)과 환불(-)
