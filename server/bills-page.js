@@ -1,4 +1,5 @@
 'use strict';
+const L = require('../app/logic.js');
 /*
  * 폰 결과 페이지(/bills) — phone-status.json(server/phone-status.js 가 만든 것)을 큰 글씨 HTML 한 장으로.
  * 계좌번호·거래 이름은 결과 파일에 처음부터 없다. 금액은 '앞으로 1년'에만(Tailscale 안에서만 열림 — 지안 12-17).
@@ -59,6 +60,7 @@ details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; paddin
 .yg-home { --yc:var(--y-home); } .yg-loan { --yc:var(--y-loan); } .yg-bills { --yc:var(--y-bills); } .yg-big { --yc:var(--y-big); }
 .ylegend { display:flex; flex-wrap:wrap; gap:6px 14px; } .ylegend i, .ydetail i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:4px; }
 body { padding-bottom:84px; }
+${L.SIX_CSS}
 .tabs { position:fixed; left:0; right:0; bottom:0; display:flex; background:var(--surface); border-top:1px solid var(--muted); z-index:5; }
 .tabs a { flex:1; text-align:center; padding:16px 4px 18px; font-size:1.05rem; font-weight:700; text-decoration:none; color:var(--muted); }
 .tabs a.on { color:var(--accent); box-shadow:inset 0 3px 0 var(--accent); }
@@ -80,49 +82,22 @@ const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
 const short = n => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
 const mLabel = (ym, first) => `<small>${ym.endsWith('-01') && ym !== first ? ym.slice(0, 4) : '&nbsp;'}</small>${Number(ym.slice(5))}`;
 
-// 앞으로 1년 — PC 앱 '지난 기록' 맨 위와 같은 그림(큰돈만 / 전부 보기). 막대를 누르면(링크) 그 달 묶음별 금액
+// 앞으로 6개월 — PC 앱 '지난 기록' 맨 위와 같은 그림(logic.js sixHtml). 전부 보기가 왼쪽·기본, 큰돈만은 선택(대표 12-30 B안).
+// 위 상자 = 고른 달 자세히(처음엔 이번 달), 아래 = 여섯 달 세로 막대. 막대를 누르면(링크) 상자가 그 달로
 function yearHtml(yr, link, view, pickM) {
   if (!yr || !yr.rows?.length) return '';
-  if (!yr.rows.some(r => Object.values(r.g).some(v => v > 0)) && !yr.noAmt?.length) return '<h2 id="year">앞으로 1년</h2><p class="muted">이 집에는 아직 항목이 없어요. PC 앱에서 넣으면 여기에도 보여요.</p>';
-  const H = 200, rows = yr.rows, first = rows[0].ym;
+  if (!yr.rows.some(r => Object.values(r.g).some(v => v > 0)) && !yr.noAmt?.length) return '<h2 id="year">앞으로 6개월</h2><p class="muted">이 집에는 아직 항목이 없어요. PC 앱에서 넣으면 여기에도 보여요.</p>';
   // 금액을 하나도 안 적었으면 $0 대신 안내, 일부만이면 적은 것만 더했다고(태오 12-26)
-  const anyAmt = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
-  const avgLead = full => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
-    : yr.noAmt?.length ? `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)}</p>` : `<p class="lead">${full}</p>`;
-  const amtAny = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
-  let h = `<h2 id="year">앞으로 1년</h2>` + (amtAny ? `<div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>` : '');
-  if (view === 'big') {
-    h += avgLead(`매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span>`);
-    const max = Math.max(1, ...rows.map(r => r.g.big));
-    if (!rows.some(r => r.g.big)) return h + (anyAmt ? '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>' : '');
-    h += '<p class="muted">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ycols">';
-    for (const r of rows) {
-      h += `<div class="ycol"><div class="ybar-area" style="height:${H + 130}px">`;
-      if (r.g.big) h += `<span class="ylab"><span class="yname">${r.bigNames.map(n => esc(String(n).split(/\s+/)[0])).join(' · ')}</span><b>${short(r.g.big)}</b></span><i class="yb yg-big" style="height:${Math.max(4, Math.round(r.g.big / max * H))}px"></i>`;
-      h += `</div><span class="ym">${mLabel(r.ym, first)}</span></div>`;
-    }
-    h += '</div>';
-  } else {
-    const tots = rows.map(r => r.t ?? GROUPS.reduce((t, [k]) => t + (r.g[k] || 0), 0)); // 합계는 반올림 전 값으로(PC 앱과 같은 숫자)
-    const max = Math.max(1, ...tots), top = tots.indexOf(Math.max(...tots));
-    const used = GROUPS.filter(([k]) => rows.some(r => r.g[k] > 0));
-    h += avgLead(`매달 약 ${whole(yr.avg)} · 가장 많은 달 ${Number(rows[top].ym.slice(5))}월 ${whole(tots[top])}`);
-    if (!anyAmt) return h; // 금액이 하나도 없으면 빈 막대·'합계 $0'을 그리지 않는다(지안 12-26)
-    const sumWord = yr.noAmt?.length ? '적어 둔 것만 더해' : '합계';
-    h += '<p class="ylegend">' + used.map(([k, t]) => `<span class="yg-${k}"><i></i>${t}</span>`).join('') + '</p><div class="ycols">';
-    rows.forEach((r, i) => {
-      h += `<a class="ycol${pickM === i ? ' on' : ''}" href="${link({ y: 'all', m: i })}#year" aria-label="${Number(r.ym.slice(5))}월 ${sumWord} ${whole(tots[i])}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
-      for (const [k] of GROUPS) if (r.g[k] > 0) h += `<i class="yb yg-${k}" style="height:${Math.max(3, Math.round(r.g[k] / max * H))}px"></i>`;
-      h += `</span></span><span class="ym">${mLabel(r.ym, first)}</span></a>`;
-    });
-    h += '</div>';
-    const r = rows[pickM];
-    h += r ? `<div class="ydetail"><b>${r.ym.slice(0, 4)}년 ${Number(r.ym.slice(5))}월</b> ${sumWord} ${whole(tots[pickM])}<br>`
-      + GROUPS.filter(([k]) => r.g[k] > 0).map(([k, t]) => `<span class="yg-${k}"><i></i>${t} ${whole(r.g[k])}</span>`).join(' ')
-      + (r.bigNames.length ? `<br><span class="muted">큰돈: ${esc(r.bigNames.join(', '))}</span>` : '') + '</div>'
-      : '<div class="ydetail muted">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
-  }
-  h += '<p class="muted" style="font-size:.9rem;margin-top:8px">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
+  const anyAmt = yr.rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
+  const big = view === 'big';
+  let h = '<h2 id="year">앞으로 6개월</h2>' + (anyAmt ? `<div class="seg"><a class="${big ? '' : 'on'}" href="${link({ y: null, m: null })}#year">전부 보기</a><a class="${big ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a></div>` : '');
+  if (!anyAmt) return h + '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>';
+  if (yr.noAmt?.length) h += `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)} <span class="muted" style="font-size:.85rem">(앞으로 1년, 매달 나가는 항목의 한 달 평균)</span></p>`;
+  else if (big) h += `<p class="lead">매달 나가는 돈은 한 달에 약 ${whole(yr.avg)} <span class="muted" style="font-size:.85rem">(앞으로 1년 평균)</span></p>`;
+  const rows = yr.rows.map(r => ({ ym: r.ym, g: r.g, bigs: r.bigs || (r.bigNames || []).map(name => ({ name })) }));
+  const col = (i, inner, on, label) => `<a class="m-col${on ? ' on' : ''}" href="${link({ y: big ? 'big' : null, m: i })}#year" aria-label="${esc(label)}">${inner}</a>`;
+  h += L.sixHtml(rows, view, esc, col, pickM ?? 0);
+  h += '<p class="muted" style="font-size:.9rem;margin-top:8px">막대를 누르면 위 상자가 그 달로 바뀌어요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
   if (yr.noAmt?.length) h += `<p class="muted" style="font-size:.9rem">금액을 안 적어서 막대에 안 넣은 항목: ${esc(yr.noAmt.join(', '))}</p>`;
   return h;
 }
@@ -139,8 +114,8 @@ function render(st, q, bilt) {
   // 우리 집 / 아버님 댁 고르기(대표 12-17 — PC 앱 맨 위와 같은 것). 옛 결과 파일(homes 없음)은 전부 한 번에
   const homes = Array.isArray(st.homes) ? st.homes : [];
   const home = homes.find(x => x.id === get('home'))?.id || homes[0]?.id || null;
-  const view = get('y') === 'all' ? 'all' : 'big';
-  const pickM = /^([0-9]|1[01])$/.test(get('m') || '') ? Number(get('m')) : null;
+  const view = get('y') === 'big' ? 'big' : 'all'; // 주소에 y 가 없으면 전부 보기(대표 12-30)
+  const pickM = /^[0-5]$/.test(get('m') || '') ? Number(get('m')) : null; // 여섯 달 중 고른 달
   // 아래 탭 셋(대표 12-17 "PC 앱 아래 탭 3개, 폰에서도") — 이번 달 / 지난 기록 / 설정(보기만)
   const tab = ['history', 'list'].includes(get('tab')) ? get('tab') : 'now';
   const link = over => { const p = { tab: tab === 'now' ? null : tab, home, y: view, ...over }; return '?' + Object.entries(p).filter(([, v]) => v != null).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&amp;'); };
@@ -178,7 +153,7 @@ function render(st, q, bilt) {
   if (st.later?.length) {
     h += '<h2>곧 나갈 가끔 돈</h2><ul>' + st.later.map(i => `<li class="k-wait"><div>${tag(i)}<b>${esc(i.name)}</b>${i.name.includes(i.vendor) ? '' : `<span class="co">${esc(i.vendor)}</span>`}</div><span class="badge">다음: ${esc(i.next)}</span></li>`).join('') + '</ul>';
   }
-  if (st.years && home) h += `<p class="muted" style="margin-top:20px">앞으로 1년·달별 금액은 아래 <a href="${link({ tab: 'history', m: null })}">지난 기록</a>에 있어요.</p>`;
+  if (st.years && home) h += `<p class="muted" style="margin-top:20px">앞으로 6개월·달별 금액은 아래 <a href="${link({ tab: 'history', m: null })}">지난 기록</a>에 있어요.</p>`;
   return page('이번 달 공과금', h + foot(st));
 
   function foot(st) {

@@ -99,7 +99,7 @@ function build(copy, txs, today, { dataThrough = {} } = {}) {
     const plan = L.yearPlan((copy.bills || []).filter(b => b.active !== false && homeId(b) === h.id), copy.payments, ym);
     years[h.id] = {
       avg: Math.round(plan.avg),
-      rows: plan.rows.map(r => ({ ym: r.ym, g: Object.fromEntries(Object.entries(r.groups).map(([k, v]) => [k, Math.round(v)])), t: Math.round(Object.values(r.groups).reduce((s, v) => s + v, 0)), bigNames: r.big.map(x => billName(x.b)) })),
+      rows: plan.rows.map(r => ({ ym: r.ym, g: Object.fromEntries(Object.entries(r.groups).map(([k, v]) => [k, Math.round(v)])), t: Math.round(Object.values(r.groups).reduce((s, v) => s + v, 0)), bigNames: r.big.map(x => billName(x.b)), bigs: r.big.map(x => ({ name: billName(x.b), v: Math.round(x.v) })) })),
       noAmt: plan.noAmt.map(billName),
     };
   }

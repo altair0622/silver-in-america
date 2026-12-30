@@ -261,7 +261,80 @@
     return { rows, avg: rows.reduce((t, r) => t + r.usual, 0) / rows.length, noAmt: [...noAmt] };
   }
 
-  const api = { pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
+  /*
+   * 앞으로 6개월 그림(대표 12-30 B안: "위에 이번 달 자세히, 아래는 세로로", 여섯 달만).
+   * rows: [{ ym, g: { home, loan, bills, big }, bigs: [{ name, v }] }] — 열두 달을 주면 앞 여섯 달을 그리고 나머지는 '그 뒤' 큰돈 한 줄에만 쓴다.
+   * 금액은 묶음마다 달러로 반올림하고, 합계는 그 반올림 값들의 합(상자 금액의 합 = 막대 위 합계).
+   * col(i, inner, on): 막대 칸을 감싸는 태그(폰은 링크, PC 는 단추) — 누르면 위 상자가 그 달로.
+   */
+  const SIX_GROUPS = [['home', '집'], ['loan', '대출·카드'], ['bills', '공과금·기타'], ['big', '가끔 큰돈']];
+  function sixRows(rows) {
+    return rows.map(r => {
+      const g = Object.fromEntries(SIX_GROUPS.map(([k]) => [k, Math.round(Number(r.g?.[k]) || 0)]));
+      return { ym: r.ym, g, bigs: r.bigs || [], total: SIX_GROUPS.reduce((t, [k]) => t + g[k], 0) };
+    });
+  }
+  const usdWhole = n => `$${Math.round(n).toLocaleString('en-US')}`;
+  function monthTitle(rows, i) {
+    const ym = rows[i].ym, m = Number(ym.slice(5));
+    return i === 0 ? `이번 달 (${m}월)` : `${ym.slice(0, 4) !== rows[0].ym.slice(0, 4) ? `${ym.slice(0, 4)}년 ` : ''}${m}월`;
+  }
+  function monthBoxHtml(rows, i, esc) {
+    const r = rows[i], parts = SIX_GROUPS.filter(([k]) => r.g[k] > 0);
+    let h = `<p class="m-head"><b>${monthTitle(rows, i)}</b><b>${usdWhole(r.total)}</b></p>`;
+    if (!parts.length) return h + '<p class="muted">이 달에는 적어 둔 금액이 없어요.</p>';
+    h += '<div class="m-stack" aria-hidden="true">' + parts.map(([k]) => `<i class="yg-${k}" style="flex-grow:${r.g[k]}"></i>`).join('') + '</div>';
+    return h + parts.map(([k, t]) => `<p class="m-leg yg-${k}"><span><i></i>${t}${k === 'big' && r.bigs.length ? ` · ${esc(r.bigs.map(b => b.name).join(', '))}` : ''}</span><span>${usdWhole(r.g[k])}</span></p>`).join('');
+  }
+  function sixHtml(rows12, view, esc, col, pick = 0) {
+    const all = sixRows(rows12), rows = all.slice(0, 6), big = view === 'big';
+    const p = rows[pick] ? pick : 0;
+    let h = `<div class="m-box" id="ydetail" aria-live="polite">${monthBoxHtml(rows, p, esc)}</div>`;
+    const H = 160;
+    const max = Math.max(1, ...rows.map(r => (big ? r.g.big : r.total)));
+    const names = r => (r.bigs.length > 1 ? `${r.bigs[0].name} 외 ${r.bigs.length - 1}` : r.bigs[0]?.name || '');
+    if (big && !rows.some(r => r.g.big > 0)) h += '<p class="muted">앞으로 6개월 동안 가끔 나가는 큰돈이 없어요.</p>';
+    else {
+      h += '<div class="m-cols">';
+      rows.forEach((r, i) => {
+        const v = big ? r.g.big : r.total;
+        let inner = '<span class="m-area">';
+        if (v > 0) {
+          inner += `<span class="m-top">${r.bigs.length ? `<span class="m-name" title="${esc(r.bigs.map(b => b.name).join(', '))}">${esc(names(r))}</span>` : '<span class="m-name" aria-hidden="true">&nbsp;</span>'}<b class="m-amt">${usdWhole(v)}</b></span>`; // 이름 줄은 늘 있어 금액 높이가 맞음
+          inner += `<span class="m-bar" style="height:${Math.max(4, Math.round((v / max) * H))}px">`
+            + (big ? '<i class="yg-big" style="flex-grow:1"></i>' : SIX_GROUPS.filter(([k]) => r.g[k] > 0).map(([k]) => `<i class="yg-${k}" style="flex-grow:${r.g[k]}"></i>`).reverse().join('')) + '</span>';
+        }
+        const y = r.ym.slice(0, 4);
+        inner += `</span><span class="m-lab">${i > 0 && y !== rows[i - 1].ym.slice(0, 4) ? `<small>${y}</small>` : '<small>&nbsp;</small>'}${Number(r.ym.slice(5))}월</span>`;
+        h += col(i, inner, i === p, `${monthTitle(rows, i)} ${usdWhole(r.total)}`);
+      });
+      h += '</div>';
+    }
+    // 여섯 달 뒤 큰돈도 놓치지 않게 작은 한 줄(큰돈만)
+    const later = all.slice(6).filter(r => r.g.big > 0);
+    if (big && later.length) h += `<p class="muted m-later">그 뒤: ${later.map(r => `${Number(r.ym.slice(5))}월 ${esc(r.bigs.map(b => b.name).join(', ') || '큰돈')} ${usdWhole(r.g.big)}`).join(' · ')}</p>`;
+    return h;
+  }
+  const SIX_CSS = ".m-box { background:var(--surface); border-radius:12px; padding:12px 14px; margin:12px 0 16px; } .m-head { display:flex; justify-content:space-between; gap:10px; margin:0 0 8px; font-size:1.15rem; }"
+    + " .m-stack { display:flex; gap:2px; height:16px; margin-bottom:8px; } .m-stack i { display:block; border-radius:4px; background:var(--yc); min-width:4px; }"
+    + " .m-leg { display:flex; justify-content:space-between; gap:10px; margin:4px 0; } .m-leg span:first-child { min-width:0; overflow-wrap:anywhere; } .m-leg i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:8px; }"
+    + " .m-cols { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:0 2px; border-bottom:2px solid var(--muted); container-type:inline-size; }"
+    + " .m-col { display:flex; flex-direction:column; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:none; cursor:pointer; border-radius:8px 8px 0 0; }"
+    + " .m-col.on { background:var(--surface); outline:2px solid var(--accent); outline-offset:-2px; }"
+    + " .m-area { height:calc(160px + 3.4em); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }"
+    + " .m-top { display:flex; flex-direction:column; align-items:center; max-width:100%; margin-bottom:4px; line-height:1.2; }"
+    + " .m-name { color:var(--y-big-text); font-weight:700; font-size:.9rem; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }"
+    + " .m-amt { font-size:.95rem; white-space:nowrap; letter-spacing:-.02em; }"
+    + " .m-bar { display:flex; flex-direction:column; gap:2px; width:82%; } .m-bar i { display:block; background:var(--yc); border-radius:3px; min-height:2px; }"
+    + " .m-lab { text-align:center; font-weight:700; padding:2px 0 6px; line-height:1.15; } .m-lab small { display:block; font-size:.72rem; font-weight:600; color:var(--muted); }"
+    + " .m-later { font-size:.92rem; margin-top:8px; }"
+    // 좁을 때(폰 390 등): 글자는 그대로 두고 한 칸 건너 이름·금액을 한 층 위로 — 이웃 칸 위까지 넓게 써도 안 겹친다(대표 12-30 "글자를 줄이지 말고 간격을")
+    // 이름·금액은 막대 높이와 상관없이 위 두 층(홀수 달 위층, 짝수 달 아래층)에 — 같은 층 이웃은 두 칸 떨어져 있어 두 칸 가까이 넓어도 안 겹침
+    + " @container (max-width: 560px) { .m-area { height:calc(160px + 5.8em); } .m-top { margin-bottom:auto; } .m-col:nth-child(even) .m-top { margin-top:2.6em; }"
+    + " .m-top { max-width:190%; } .m-col:first-child .m-top { align-self:flex-start; align-items:flex-start; max-width:150%; } .m-col:last-child .m-top { align-self:flex-end; align-items:flex-end; max-width:150%; } }"
+    + " :root { --y-big-text:#b4471a; } @media (prefers-color-scheme: dark) { :root { --y-big-text:#f0a070; } }";
+
+  const api = { sixRows, monthBoxHtml, sixHtml, SIX_CSS, pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
     fromPlaid, kindOf, recurring, words, nameMatches, bankSig, candidates, matchMonth, lookalike, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;

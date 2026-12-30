@@ -267,3 +267,37 @@ details.more summary { cursor: pointer; padding: 12px 0; font-weight: 700; min-h
 
 /* '○ 확인해 주세요'는 길어서 글 아래 줄로(태오 12-26) */
 .bill .who .badge.below { display: inline-block; margin-top: 6px; font-size: .9rem; color: var(--wait); }
+
+/* 앞으로 6개월(12-30 B안) — logic.js SIX_CSS 와 같은 글(폰 페이지는 그쪽을 그대로 씀) */
+.m-box { background:var(--surface); border-radius:12px; padding:12px 14px; margin:12px 0 16px; }
+.m-head { display:flex; justify-content:space-between; gap:10px; margin:0 0 8px; font-size:1.15rem; }
+.m-stack { display:flex; gap:2px; height:16px; margin-bottom:8px; }
+.m-stack i { display:block; border-radius:4px; background:var(--yc); min-width:4px; }
+.m-leg { display:flex; justify-content:space-between; gap:10px; margin:4px 0; }
+.m-leg span:first-child { min-width:0; overflow-wrap:anywhere; }
+.m-leg i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:8px; }
+.m-cols { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:0 2px; border-bottom:2px solid var(--muted); container-type:inline-size; }
+.m-col { display:flex; flex-direction:column; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:none; cursor:pointer; border-radius:8px 8px 0 0; }
+.m-col.on { background:var(--surface); outline:2px solid var(--accent); outline-offset:-2px; }
+.m-area { height:calc(160px + 3.4em); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }
+.m-top { display:flex; flex-direction:column; align-items:center; max-width:100%; margin-bottom:4px; line-height:1.2; }
+.m-name { color:var(--y-big-text); font-weight:700; font-size:.9rem; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.m-amt { font-size:.95rem; white-space:nowrap; letter-spacing:-.02em; }
+.m-bar { display:flex; flex-direction:column; gap:2px; width:82%; }
+.m-bar i { display:block; background:var(--yc); border-radius:3px; min-height:2px; }
+.m-lab { text-align:center; font-weight:700; padding:2px 0 6px; line-height:1.15; }
+.m-lab small { display:block; font-size:.72rem; font-weight:600; color:var(--muted); }
+.m-later { font-size:.92rem; margin-top:8px; }
+@container (max-width: 560px) {
+.m-area { height:calc(160px + 5.8em); }
+.m-top { margin-bottom:auto; }
+.m-col:nth-child(even)
+.m-top { margin-top:2.6em; }
+.m-top { max-width:190%; }
+.m-col:first-child
+.m-top { align-self:flex-start; align-items:flex-start; max-width:150%; }
+.m-col:last-child
+.m-top { align-self:flex-end; align-items:flex-end; max-width:150%; } }
+:root { --y-big-text:#b4471a; }
+@media (prefers-color-scheme: dark) {
+:root { --y-big-text:#f0a070; } }

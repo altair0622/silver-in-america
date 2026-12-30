@@ -93,7 +93,7 @@ test('집이 둘 이상이면 맨 위에서 고르고, 카드에는 집 이름�
   assert.deepEqual(slimCopy(two).homes, two.homes);
 });
 
-test('폰에도 집 고르기와 앞으로 1년(큰돈만 / 전부 보기)', () => {
+test('폰에도 집 고르기와 앞으로 6개월(전부 보기 기본 / 큰돈만)', () => {
   const two = { ...copy, homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
     bills: [...copy.bills, { id: 'd1', vendor: 'Dad Power', kind: '전기', method: 'auto', dueDay: 3, home: 'dad', amountMin: 80 }] };
   const st = { ...build(two, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
@@ -103,10 +103,10 @@ test('폰에도 집 고르기와 앞으로 1년(큰돈만 / 전부 보기)', () 
   const me = render(st, new URLSearchParams(''));
   assert.match(me, /class="on" href="\?home=me/);         // 처음엔 첫 집
   assert.ok(!me.includes('Dad Power') && me.includes('City Water'));
-  assert.match(render(st, new URLSearchParams('tab=history')), /매달 약 \$/);
-  const dad = render(st, new URLSearchParams('tab=history&home=dad&y=all&m=0'));
+  assert.match(render(st, new URLSearchParams('tab=history')), /<h2 id="year">앞으로 6개월<\/h2>/);
+  const dad = render(st, new URLSearchParams('tab=history&home=dad'));
   assert.ok(render(st, new URLSearchParams('home=dad')).includes('Dad Power') && !dad.includes('City Water'));
-  assert.match(dad, /2026년 12월<\/b> 합계 \$80/);
+  assert.match(dad, /<p class="m-head"><b>이번 달 \(12월\)<\/b><b>\$80<\/b>/);
   assert.ok(!render(st, new URLSearchParams('home=<x>&m=99')).includes('<x>'));
 });
 
@@ -155,11 +155,11 @@ test('지난 기록: 금액이 없으면 "전부 보기" 막대·"합계 $0"을 
   const none = { graceDays: 3, accounts: [], bills: [{ id: 'e', vendor: '', kind: '전기', method: 'auto', dueDay: 5, since: '2026-11', addedOn: '2026-11-20' }], payments: [] };
   const st = { ...build(none, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' };
   const all = render(st, { tab: 'history', y: 'all', m: '0' });
-  assert.ok(!/합계 \$0/.test(all) && !/class="ycol/.test(all), 'no bars / $0');
+  assert.ok(!/\$0/.test(all) && !/class="m-col/.test(all), 'no bars / $0');
   assert.ok(!all.includes('전부 보기'), 'no toggle when nothing to toggle');
   const some = { ...none, bills: [...none.bills, { id: 'w', vendor: '', kind: '수도', method: 'auto', dueDay: 9, amountMin: 50, amountMax: 50 }] };
   const all2 = render({ ...build(some, [], '2026-12-24'), bankOk: true, at: '2026-12-24T14:00:00Z' }, { tab: 'history', y: 'all', m: '1' });
-  assert.match(all2, /적어 둔 것만 더해 \$50/);
+  assert.match(all2, /적어 둔 것만 더해 매달 약 \$\d+[\s\S]*앞으로 1년, 매달 나가는 항목의 한 달 평균/);
 });
 test('달별 금액 표: 앱에 넣기 전 날짜는 "확인", 합계는 $0 대신 "확인" (지안 12-26 재현: 11월에 넣은 전기)', () => {
   const c = { graceDays: 3, accounts: [], bills: [{ id: 'e', vendor: '', kind: '전기', method: 'auto', dueDay: 5, since: '2026-11', addedOn: '2026-11-20' }], payments: [] };
@@ -230,4 +230,39 @@ test("Bilt 칸: 'Bilt' 이름의 모기지 항목은 카드값이 아니라 '집
   const v = { recheck: false, source: 'auto', cycleEnd: '2027-01-06', daysLeft: 7, checked: '2026-12-30', living: 'ok', housing: 'waiting' };
   const h = render(st, { home: 'me' }, v);
   assert.match(h, /집 대출 \(통장에서\)<\/b><span class="d">12월 1일 나감/); assert.doesNotMatch(h.split('Bilt 카드')[1], /<b>카드값<\/b>/);
+});
+
+test('앞으로 6개월(B안): 전부 보기 기본·왼쪽, 위 상자 = 고른 달(합 = 합계), 여섯 달 세로 막대에 합계·큰돈 이름, 큰돈만은 큰돈만 + 그 뒤 한 줄', () => {
+  const g = (big = 0, bills = 420) => ({ home: 2400, loan: 900, bills, big });
+  const yms = ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08', '2027-09', '2027-10', '2027-11'];
+  const rows = yms.map(ym => ({ ym, g: g(), bigs: [] }));
+  rows[0] = { ym: '2026-12', g: g(900), bigs: [{ name: 'TAXCO', v: 900 }] };
+  rows[3] = { ym: '2027-03', g: g(400, 440), bigs: [{ name: 'HOA DUES LONG NAME', v: 260 }, { name: 'PEST', v: 140 }] }; // 큰돈 둘
+  rows[8] = { ym: '2027-08', g: g(300), bigs: [{ name: 'LATERCO', v: 300 }] };              // 여섯 달 뒤
+  const st = { ...build(copy, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
+  st.years = { me: { avg: 3722, rows, noAmt: [] } };
+  const all = render(st, new URLSearchParams('tab=history'));
+  assert.match(all, /<div class="seg"><a class="on" href="[^"]*">전부 보기<\/a><a class="" href="[^"]*y=big[^"]*">큰돈만<\/a>/);
+  // 위 상자: 이번 달, 묶음 금액의 합 = 합계, 큰돈 이름, 없는 묶음은 줄 없음
+  const box = all.split('<div class="m-box"')[1].split('<div class="m-cols">')[0];
+  assert.match(box, /이번 달 \(12월\)<\/b><b>\$4,620/);
+  const legs = [...box.matchAll(/<p class="m-leg yg-\w+"><span>.*?<\/span><span>\$([\d,]+)<\/span>/g)].map(m => Number(m[1].replace(/,/g, '')));
+  assert.equal(legs.reduce((a, b) => a + b, 0), 4620);
+  assert.match(box, /가끔 큰돈 · TAXCO/);
+  assert.equal((all.match(/class="m-col[ "]/g) || []).length, 6);                  // 여섯 달만
+  assert.match(all, /<span class="m-name" title="HOA DUES LONG NAME, PEST">HOA DUES LONG NAME 외 1<\/span><b class="m-amt">\$4,140<\/b>/);
+  assert.match(all, /<small>2027<\/small>1월/);                                // 해가 바뀌는 달
+  assert.doesNotMatch(all, /그 뒤:/);
+  // 막대를 누르면(m=3) 상자가 그 달로
+  assert.match(render(st, new URLSearchParams('tab=history&m=3')), /<p class="m-head"><b>2027년 3월<\/b><b>\$4,140<\/b>/);
+  const big = render(st, new URLSearchParams('tab=history&y=big'));
+  assert.match(big, /<a class="" href="[^"]*">전부 보기<\/a><a class="on"/);
+  assert.match(big, /<b class="m-amt">\$900<\/b>/); assert.match(big, /<b class="m-amt">\$400<\/b>/);
+  assert.equal((big.match(/<b class="m-amt">/g) || []).length, 2);
+  assert.match(big, /그 뒤: 8월 LATERCO \$300/);
+  assert.match(big, /한 달에 약 \$3,722[\s\S]*앞으로 1년 평균/);
+  // 여섯 달에 큰돈이 없으면 안내 + 그 뒤 줄은 그대로
+  st.years.me = { avg: 3720, rows: rows.map((r, i) => (i === 8 ? r : { ym: r.ym, g: g(), bigs: [] })), noAmt: [] };
+  const none = render(st, new URLSearchParams('tab=history&y=big'));
+  assert.match(none, /앞으로 6개월 동안 가끔 나가는 큰돈이 없어요[\s\S]*그 뒤: 8월 LATERCO \$300/);
 });
