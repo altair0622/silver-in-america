@@ -122,7 +122,7 @@ async function main() {
       transactions: () => { const s = bank.readStore(); return Object.values(s.tx).map(t => (bank.isCard(s.accounts[t.accountId]) ? { ...t, credit: true } : t)); },
       accountHomes: () => { try { return A.accountHomes(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
       phones: () => phone.readStore().subs.length,
-      bilt: () => { const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
+      bilt: () => { try { require('./bilt-auto.js').refresh(DATA, bank.readStore(), status.date); } catch { /* 자동 확인 실패 — 아래 판정이 '이틀 넘게 없음'으로 본다 */ } const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
       send: async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
       save: s => put('alerts.json', JSON.stringify(s)), log,
     });

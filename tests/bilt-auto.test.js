@@ -68,17 +68,62 @@ test('PayPal 처럼 애매한 것 때문에 답이 갈리면 unknown, 연결이 
   assert.ok(!JSON.stringify(A.compute(rule, base, '2026-12-30')).match(/1000|200|PHONECO/), '결과에 금액·가게 없음');
 });
 
-const S = (o = {}) => ({ cycleStart: '2026-12-07', cycleEnd: '2027-01-06', checkedAt: '2026-12-30T10:31', living: 'tight', housing: 'waiting', autopayDate: null, ...o });
-const auto = o => ({ cycleStart: '2026-12-07', cycleEnd: '2027-01-06', checkedAt: '2026-12-30T09:00', living: 'tight', housing: 'waiting', conn: 'ok', ...o });
 
-test('화면: 재윤 값 기준, 자동과 같으면 표시, 다르거나 끊기거나 오래되면 다시 확인 필요', () => {
-  const same = B.judge(S(), '2026-12-30', auto());
-  assert.equal(same.recheck, false); assert.equal(same.autoAgree, '2026-12-30'); assert.equal(same.living, 'tight');
-  assert.match(B.judge(S(), '2026-12-30', auto({ living: 'ok' })).reason, /자동 확인과 재윤 확인이 달라요/);
-  assert.equal(B.judge(S(), '2026-12-30', auto({ housing: 'unknown' })).recheck, false); // 집 대출이 거래에 안 보이면 그 칸은 재윤 값
-  assert.match(B.judge(S(), '2026-12-30', auto({ conn: 'broken' })).reason, /연결이 끊겼/);
-  assert.match(B.judge(S(), '2026-12-30', auto({ checkedAt: '2026-12-25T09:00' })).reason, /자동 확인이 오래됐/);
-  assert.equal(B.judge(S(), '2026-12-30', null).autoAgree, undefined); // 아직 안 이어짐 — 예전 그대로
+test('집 대출 이름이 바뀌어도: RENT 분류나 같은 크기 음수 짝이 있으면 집 대출, 생활비에 안 넣음', () => {
+  const life = [t('2026-12-11', 'PHONECO', 100)];
+  // 이름은 "BILT REWARDS", 분류 RENT, 음수 짝 — 생활비로 들어가면 ok 로 부풀었을 것
+  const r1 = A.compute(rule, [...lastHousing, ...life, t('2026-12-10', 'BILT REWARDS', 1000, { category: 'RENT_AND_UTILITIES_RENT' }),
+    t('2026-12-10', 'PAYMENT - BILT HOUSING', -1000, { category: 'RENT_AND_UTILITIES_RENT' })], '2026-12-30');
+  assert.deepEqual([r1.living, r1.housing], ['short', 'posted']);
+  // 분류도 이름도 모르지만 음수 짝이 집 대출 이름
+  const r2 = A.compute(rule, [...lastHousing, ...life, t('2026-12-10', 'NEW NAME CO', 1000), t('2026-12-11', 'PAYMENT - BILT HOUSING', -1000)], '2026-12-30');
+  assert.deepEqual([r2.living, r2.housing], ['short', 'posted']);
+  // 휴대폰 분류(RENT_AND_UTILITIES_TELEPHONE)는 집 대출이 아님
+  const r3 = A.compute(rule, [...lastHousing, t('2026-12-11', 'PHONECO', 300, { category: 'RENT_AND_UTILITIES_TELEPHONE' })], '2026-12-30');
+  assert.deepEqual([r3.living, r3.housing], ['ok', 'waiting']);
+});
+
+test('짝 없는 음수 집 대출 줄, 집 대출만큼 큰 정체 모를 줄이 있으면 넘겼다고 하지 않는다(unknown)', () => {
+  const base = [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-11', 'PHONECO', 300)];
+  assert.equal(A.compute(rule, base, '2026-12-30').living, 'ok');
+  assert.equal(A.compute(rule, [...base, t('2026-12-15', 'PAYMENT - BILT HOUSING', -1000)], '2026-12-30').living, 'unknown');
+  assert.equal(A.compute(rule, [...base, t('2026-12-15', 'MYSTERY LLC', 950)], '2026-12-30').living, 'unknown');
+});
+
+test('주기 첫날 줄 때문에 답이 갈리면 조심스러운 쪽 + 표시', () => {
+  const r = A.compute(rule, [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-07', 'GYMCO', 300)], '2026-12-30');
+  assert.deepEqual([r.living, r.edge], ['short', true]);
+  assert.equal(A.compute(rule, [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-08', 'GYMCO', 300)], '2026-12-30').edge, false);
+});
+
+const SJ = (o = {}) => ({ cycleStart: '2026-12-07', cycleEnd: '2027-01-06', checkedAt: '2026-12-30T10:31', living: 'tight', housing: 'waiting', autopayDate: null, ...o });
+const AU = o => ({ cycleStart: '2026-12-07', cycleEnd: '2027-01-06', checkedAt: '2027-01-02T09:00', living: 'tight', housing: 'waiting', conn: 'ok', edge: false, ...o });
+
+test('화면은 자동 값 기준: 집 대출이 찍히면 재윤 파일이 옛 waiting 이어도 ✓, 재윤 로그인 없이', () => {
+  const { build } = require('../server/phone-status.js');
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ graceDays: 3, homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2027-01-03'), bankOk: true, at: '2027-01-03T14:00:00Z' };
+  const v = B.judge(SJ(), '2027-01-03', AU({ living: 'ok', housing: 'posted', checkedAt: '2027-01-03T09:00' }));
+  assert.equal(v.recheck, false);
+  const box = render(st, { home: 'me' }, v).split('Bilt 카드')[1];
+  assert.match(box, /생활비<\/b><\/div><span class="badge">✓ 됨/); assert.match(box, /집 대출<\/b><\/div><span class="badge">✓ 찍힘/);
+  assert.match(box, /자동 확인 1월 3일/);
+  // 마감 3일 전(1/3) 알림도 자동 값으로 — 다 됐으면 안 보냄(재윤 확인은 4일 전이지만)
+  assert.equal(B.alertFor(v, '2027-01-03'), null);
+  assert.match(B.alertFor(B.judge(SJ(), '2027-01-03', AU({ checkedAt: '2027-01-03T09:00' })), '2027-01-03').body, /집 대출·생활비 아직이에요/);
+});
+
+test('재윤 값은 자동보다 나중일 때만 비교, 끊김·오래됨·주기 지남·경계는 다시 확인', () => {
+  assert.equal(B.judge(SJ({ checkedAt: '2026-12-30T10:31', living: 'short' }), '2027-01-02', AU()).recheck, false); // 오래된 재윤 값과 다른 건 정상
+  assert.match(B.judge(SJ({ checkedAt: '2027-01-02T12:00', living: 'short' }), '2027-01-02', AU()).reason, /나중에 본 재윤 확인과/);
+  assert.equal(B.judge(SJ({ checkedAt: '2027-01-02T12:00' }), '2027-01-02', AU()).jaeyunAgree, '2027-01-02');
+  assert.match(B.judge(SJ(), '2027-01-02', AU({ conn: 'broken' })).reason, /연결이 끊겼/);
+  assert.match(B.judge(SJ(), '2027-01-05', AU()).reason, /이틀 넘게/);
+  assert.match(B.judge(SJ(), '2027-01-07', AU({ checkedAt: '2027-01-07T09:00' })).reason, /주기는 끝났/);
+  assert.match(B.judge(SJ(), '2027-01-02', AU({ edge: true })).reason, /주기 첫날/);
+  const hv = B.judge(SJ({ housing: 'posted' }), '2027-01-02', AU({ housing: 'unknown' }));
+  assert.deepEqual([hv.housing, hv.housingFrom], ['posted', 'jaeyun']); // 집 대출이 거래에 안 보이면 그 칸만 재윤
+  assert.equal(B.judge({ missing: true }, '2027-01-02', AU()).recheck, false); // 재윤 파일 없어도 자동으로
 });
 
 test('이 PC 자료에서 Bilt 카드 계좌만 골라 상태 값만 쓴다', () => {

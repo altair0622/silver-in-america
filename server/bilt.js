@@ -38,7 +38,8 @@ function read(dataDir) {
  */
 function judge(s, today, auto) {
   if (s == null) return null;
-  const v = { recheck: false, reason: '' };
+  if (auto) return judgeAuto(s, today, auto);
+  const v = { recheck: false, reason: '', source: 'jaeyun' };
   const ok = s && !s.missing && isDate(s.cycleEnd) && typeof s.checkedAt === 'string' && isDate(s.checkedAt.slice(0, 10));
   if (!ok) return { ...v, recheck: true, reason: '재윤의 확인 파일이 없어요' };
   const checked = s.checkedAt.slice(0, 10);
@@ -50,15 +51,29 @@ function judge(s, today, auto) {
   if (v.daysLeft < 0) Object.assign(v, { recheck: true, reason: '이 주기는 끝났어요 — 새 주기 확인이 아직이에요' });
   else if (age > STALE_DAYS) Object.assign(v, { recheck: true, reason: `확인한 지 ${age}일 지났어요` });
   else if (v.daysLeft <= NEAR_DAYS && age > NEAR_STALE_DAYS) Object.assign(v, { recheck: true, reason: `마감이 가까운데 확인한 지 ${age}일 지났어요` });
-  // Bilt 가 Plaid 로 이어졌으면(bilt-auto.json) 한 주기 동안 재윤 값과 나란히 비교 — 화면은 재윤 값 기준, 다르면 다시 확인(지안 12-30)
-  if (!v.recheck && auto) {
-    if (auto.conn === 'broken') Object.assign(v, { recheck: true, reason: 'Bilt 연결이 끊겼어요 — 다시 연결이 필요해요' });
-    else if (auto.conn === 'stale' || !auto.checkedAt || daysBetween(auto.checkedAt.slice(0, 10), today) > NEAR_STALE_DAYS) Object.assign(v, { recheck: true, reason: 'Bilt 자동 확인이 오래됐어요' });
-    else if (auto.cycleEnd === v.cycleEnd) {
-      const differ = ['living', 'housing'].filter(k => auto[k] && auto[k] !== 'unknown' && auto[k] !== v[k]);
-      if (differ.length) Object.assign(v, { recheck: true, reason: '자동 확인과 재윤 확인이 달라요' });
-      else v.autoAgree = auto.checkedAt.slice(0, 10);
-    }
+  return v;
+}
+
+/*
+ * Bilt 가 Plaid 로 이어진 뒤(bilt-auto.json 있음): 자동 값이 기준(지안 12-30 — 지난 두 주기·지금 주기가 재윤 값과 맞아서).
+ * 재윤 값은 자동 확인보다 나중에 본 것일 때만 비교하고, 그때 다르면 다시 확인. 자동보다 오래된 재윤 값과 다른 것은 정상.
+ * 다시 확인 필요: 연결 끊김 · 자동 확인이 이틀 넘게 없음 · 주기 지남 · 주기 경계에 걸린 줄 때문에 답이 갈릴 때.
+ */
+function judgeAuto(s, today, a) {
+  const j = s && !s.missing && isDate(s.cycleEnd) && typeof s.checkedAt === 'string' ? s : null;
+  const v = { recheck: false, reason: '', source: 'auto', cycleEnd: a.cycleEnd, daysLeft: daysBetween(today, a.cycleEnd),
+    checked: String(a.checkedAt || '').slice(0, 10), living: a.living || 'unknown', housing: a.housing || 'unknown',
+    autopay: j && isDate(j.autopayDate) ? j.autopayDate : null };
+  // 집 대출이 거래로 안 보이면(unknown) 그 칸만 재윤 값
+  if (v.housing === 'unknown' && j && j.cycleEnd === a.cycleEnd && ['posted', 'waiting'].includes(j.housing)) Object.assign(v, { housing: j.housing, housingFrom: 'jaeyun' });
+  if (a.conn === 'broken') return { ...v, recheck: true, reason: 'Bilt 연결이 끊겼어요 — 다시 연결이 필요해요' };
+  if (a.conn === 'stale' || !isDate(v.checked) || daysBetween(v.checked, today) > NEAR_STALE_DAYS) return { ...v, recheck: true, reason: '자동 확인이 이틀 넘게 없어요' };
+  if (v.daysLeft < 0) return { ...v, recheck: true, reason: '이 주기는 끝났어요 — 새 주기 확인이 아직이에요' };
+  if (a.edge) return { ...v, recheck: true, reason: '주기 첫날에 찍힌 줄이 있어 답이 갈려요 — 조심스러운 쪽으로 보여요' };
+  if (j && j.cycleEnd === a.cycleEnd && String(j.checkedAt) > String(a.checkedAt)) {
+    const differ = ['living', 'housing'].filter(k => j[k] && j[k] !== 'unknown' && v[k] !== 'unknown' && j[k] !== v[k] && !(k === 'housing' && v.housingFrom));
+    if (differ.length) return { ...v, recheck: true, reason: '나중에 본 재윤 확인과 자동 확인이 달라요' };
+    v.jaeyunAgree = j.checkedAt.slice(0, 10);
   }
   return v;
 }

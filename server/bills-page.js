@@ -195,7 +195,9 @@ function biltHtml(v, cardItems) {
   }
   // 은행 거래로 이미 보이는 것(카드값이 빠져나감)만 — 집 대출이 찍혔는지는 은행 거래로 짐작하지 않는다
   if (cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>카드값</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
-  if (v.checked) h += `<p class="muted">재윤 확인 ${dl(v.checked)}${v.autoAgree ? ` · 자동 확인도 같아요(${dl(v.autoAgree)})` : ''}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`;
+  if (v.checked) h += v.source === 'auto'
+    ? `<p class="muted">자동 확인 ${dl(v.checked)}${v.jaeyunAgree ? ` · 재윤 확인(${dl(v.jaeyunAgree)})도 같아요` : ''}${v.housingFrom ? ' · 집 대출은 재윤 확인' : ''}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`
+    : `<p class="muted">재윤 확인 ${dl(v.checked)}${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`;
   return h + '</div>';
 }
 

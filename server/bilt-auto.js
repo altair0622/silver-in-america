@@ -26,39 +26,74 @@ const NEEDS_REVIEW = /PAYPAL/i; // 일반 물건값일 수도 있어 애매 — 
  * rule: 재윤 규칙, txs: 이 카드 계좌 거래(앱 모양), today, conn: 'ok' | 'broken' | 'stale'
  * 돌려주는 것(금액 없음): { cycleStart, cycleEnd, checkedAt, living, housing, conn, housingEver }
  */
+const RANK = { short: 0, unknown: 0, tight: 1, ok: 2 };
+const worse = (a, b) => (RANK[a] <= RANK[b] ? a : b);
+
+/*
+ * 집 대출 줄 알아보기(지안 12-30: 이름만 보지 않는다 — Bilt 가 "Bilt Rewards" 같은 이름으로도 보냄).
+ * + 줄이 ① 규칙의 집 대출 이름이거나 ② 분류가 RENT(예: RENT_AND_UTILITIES_RENT)이거나 ③ 전후 하루 안에 같은 크기의 음수 짝이 있으면 집 대출.
+ * 그 음수 짝은 상계 줄이라 거른다. 짝 없는 음수 집 대출 줄은 수상한 것 — unknown 으로.
+ */
+function housingLines(txs, kinds) {
+  const posted = txs.filter(t => !t.pending);
+  const near = (a, b) => Math.abs(Date.parse(a.date) - Date.parse(b.date)) <= 864e5 && Math.abs(a.amount + b.amount) < 0.005;
+  const rentCat = t => /_RENT$/i.test(t.category || ''); // RENT_AND_UTILITIES_RENT 만 — RENT_AND_UTILITIES_TELEPHONE(휴대폰) 같은 것은 아님
+  const negHousingName = t => t.amount < 0 && (has(t, kinds.housing?.nameContains) || has(t, kinds.housingOffset?.nameContains) || /HOUSING/i.test(t.name || ''));
+  const charge = new Set(), offset = new Set();
+  for (const t of posted.filter(x => x.amount > 0)) {
+    const pair = posted.find(n => n.amount < 0 && !offset.has(n.id) && near(t, n) && (negHousingName(n) || has(t, kinds.housing?.nameContains) || rentCat(t)));
+    if (has(t, kinds.housing?.nameContains) || rentCat(t) || pair) { charge.add(t.id); if (pair) offset.add(pair.id); }
+  }
+  const orphan = new Set(posted.filter(t => negHousingName(t) && !offset.has(t.id)).map(t => t.id));
+  return { charge, offset, orphan };
+}
+
+/*
+ * rule: 재윤 규칙, txs: 이 카드 계좌 거래(앱 모양), today, conn: 'ok' | 'broken' | 'stale'
+ * 돌려주는 것(금액 없음): { cycleStart, cycleEnd, checkedAt, living, housing, conn, housingEver, edge }
+ *   edge: 주기 첫날에 찍힌 줄(Plaid 처리일이 하루 늦어 지난 주기 것일 수 있음) 때문에 답이 갈림 → 조심스러운 쪽을 보이고 표시
+ */
 function compute(rule, txs, today, conn = 'ok', at = new Date()) {
   const { start, end } = cycleOf(rule, today);
   const out = { cycleStart: start, cycleEnd: end, checkedAt: `${today}T${pad(at.getHours())}:${pad(at.getMinutes())}`, conn };
   const kinds = Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]));
-  const housingEver = txs.some(t => !t.pending && t.amount > 0 && has(t, kinds.housing?.nameContains));
-  out.housingEver = housingEver;
+  const H = housingLines(txs, kinds);
+  out.housingEver = H.charge.size > 0;
   if (conn !== 'ok') return { ...out, living: 'unknown', housing: 'unknown' };
 
-  let housing = 0, living = 0, stable = 0, review = 0;
-  const stableNames = rule.livingStatus?.stableMerchants || [];
-  for (const t of txs.filter(x => x.date >= start && x.date <= end)) {
-    if (t.pending) continue; // 처리 전은 생활비에도 집 대출에도 안 센다
-    if (has(t, kinds.housingOffset?.nameContains)) continue;                         // 집 대출 상계 줄 — 환불로 빼지 않는다(먼저 거름)
-    // Plaid 에서는 상계 줄이 집 대출과 같은 이름에 음수로 온다(12-30 실제 연결로 확인) — 이것도 상계로 보고 거른다
-    if (t.amount < 0 && has(t, kinds.housing?.nameContains)) continue;
-    if (t.amount > 0 && has(t, kinds.housing?.nameContains)) { housing += t.amount; continue; }
-    if (has(t, kinds.feeOrInterest?.nameContains)) continue;                         // 수수료·이자(면제 credit 포함) 안 셈
-    // 카드값 납부 안 셈 — Plaid 에서는 이름이 그냥 "PAYMENT" 로 온다(12-30 실제 거래로 확인, 규칙 목록에 없던 이름)
-    if (t.amount < 0 && (has(t, kinds.cardPayment?.nameContains) || /^PAYMENT$/i.test(String(t.name || '').trim()))) continue;
-    if (t.amount > 0 && NOT_ELIGIBLE.test(`${t.name} ${t.merchant}`)) continue;
-    if (t.amount > 0 && NEEDS_REVIEW.test(`${t.name} ${t.merchant}`)) { review += t.amount; continue; }
-    living += t.amount;                                                                // 나머지 사용(+)과 환불(-)
-    if (has(t, stableNames)) stable += t.amount;
-  }
   const th = rule.threshold || {};
-  const minH = Number(rule.housingStatus?.minHousingAmount || 0);
-  const posted = housing > 0 && housing >= minH;
-  const line = posted ? 0.25 * housing : Number(th.expectedLine || 0.25 * Number(th.expectedHousing || 0));
-  const statusAt = (lv, st) => (lv < line ? 'short' : st < line ? 'tight' : 'ok');
-  const a = statusAt(living, stable), b = statusAt(living + review, stable);
-  out.living = !(line > 0) || a !== b ? 'unknown' : a;
-  // 11월 30일 집 대출처럼 지난 집 대출이 한 번도 거래로 안 보이면 Plaid 가 이 줄을 안 주는 것 — waiting 이 아니라 unknown
-  out.housing = posted ? 'posted' : !housingEver ? 'unknown' : 'waiting'; // 처리 전 집 대출만 있어도 waiting
+  const expected = Number(th.expectedHousing || 0);
+  const stableNames = rule.livingStatus?.stableMerchants || [];
+  const tally = list => {
+    let housing = 0, living = 0, stable = 0, review = 0, odd = false;
+    for (const t of list) {
+      if (t.pending) continue;                                                         // 처리 전은 생활비에도 집 대출에도 안 센다
+      if (H.offset.has(t.id) || has(t, kinds.housingOffset?.nameContains)) continue;   // 집 대출 상계 줄 — 환불로 빼지 않는다(먼저 거름)
+      if (H.orphan.has(t.id)) { odd = true; continue; }                                // 짝 없는 음수 집 대출 줄 — 수상함
+      if (H.charge.has(t.id)) { housing += t.amount; continue; }
+      if (has(t, kinds.feeOrInterest?.nameContains)) continue;                         // 수수료·이자(면제 credit 포함) 안 셈
+      // 카드값 납부 안 셈 — Plaid 에서는 이름이 그냥 "PAYMENT" 로 온다(12-30 실제 거래로 확인)
+      if (t.amount < 0 && (has(t, kinds.cardPayment?.nameContains) || /^PAYMENT$/i.test(String(t.name || '').trim()))) continue;
+      if (t.amount > 0 && NOT_ELIGIBLE.test(`${t.name} ${t.merchant}`)) continue;
+      if (t.amount > 0 && NEEDS_REVIEW.test(`${t.name} ${t.merchant}`)) { review += t.amount; continue; }
+      if (t.amount > 0 && expected > 0 && t.amount >= 0.8 * expected && !has(t, stableNames)) odd = true; // 집 대출만큼 큰데 정체 모를 줄
+      living += t.amount;                                                              // 나머지 사용(+)과 환불(-)
+      if (has(t, stableNames)) stable += t.amount;
+    }
+    const minH = Number(rule.housingStatus?.minHousingAmount || 0);
+    const posted = housing > 0 && housing >= minH;
+    const line = posted ? 0.25 * housing : Number(th.expectedLine || 0.25 * expected);
+    const at = (lv, st) => (lv < line ? 'short' : st < line ? 'tight' : 'ok');
+    const a = at(living, stable), b = at(living + review, stable);
+    return { living: odd || !(line > 0) || a !== b ? 'unknown' : a, housing: posted ? 'posted' : 'waiting' };
+  };
+  const inCycle = txs.filter(x => x.date >= start && x.date <= end);
+  const all = tally(inCycle), noEdge = tally(inCycle.filter(x => x.date !== start));
+  out.living = worse(all.living, noEdge.living);
+  out.housing = all.housing === noEdge.housing ? all.housing : 'waiting';
+  out.edge = out.living !== all.living || all.housing !== noEdge.housing;
+  // 지난 집 대출이 한 번도 거래로 안 보이면 Plaid 가 이 줄을 안 주는 것 — waiting 이 아니라 unknown
+  if (out.housing !== 'posted' && !out.housingEver) out.housing = 'unknown';
   return out;
 }
 
