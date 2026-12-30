@@ -153,7 +153,8 @@ function refreshPhoneStatus(bankOk) {
   if (bankOk === undefined) { try { bankOk = JSON.parse(fs.readFileSync(PHONE, 'utf8')).bankOk !== false; } catch { bankOk = true; } }
   const copy = JSON.parse(fs.readFileSync(COPY, 'utf8'));
   const today = localDay();
-  const txs = listTransactions(addDays(`${today.slice(0, 7)}-01`, -40), addDays(today, 45));
+  // 400일: 상호가 바뀐 달이 이어져도 지난 거래의 은행 이름으로 같은 항목을 알아보게(logic.js bankSig, 12-30 수도)
+  const txs = listTransactions(addDays(`${today.slice(0, 7)}-01`, -400), addDays(today, 45));
   const s = readStore();
   const out = { ...PS.build(copy, txs, today), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
   // Bilt 카드가 이어져 있으면 이번 주기 상태도 스스로 센다(상태 값만, 금액 없음 — server/bilt-auto.js). 실패해도 폰 결과는 그대로

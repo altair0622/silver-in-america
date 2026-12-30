@@ -184,3 +184,32 @@ test('폰에도 지난 달 안 나감 한 줄 — 은행에서 맞으면·넣기
   assert.equal(build(c, [tx('p9', '2026-12-31', 'GEORGIA POWER BILL', 120)], '2027-01-05').prevMissed.length, 0);
   assert.doesNotMatch(render({ ...build({ ...c, bills: [c.bills[1]] }, [], '2027-01-05'), bankOk: true, at: '2027-01-05T14:00:00Z' }), /지난 달 안 나감/);
 });
+
+// 12-30 수도: 은행 거래 이름은 그대로인데 Plaid 상호만 다른 이름으로 바뀐 달 — 지어낸 자료
+test('상호가 바뀌어도 은행 이름(숫자 뺀 것)·분류가 같으면 같은 항목으로 나감', () => {
+  const W = 'RENT_AND_UTILITIES_WATER';
+  const c = { homes: [{ id: 'me', name: '우리 집' }], accounts: [{ id: 'a1', last4: '1111', home: 'me' }], payments: [],
+    bills: [{ id: 'w', vendor: 'Town Water Works', bankMatch: 'town water works', category: W, kind: '수도', method: 'auto', dueDay: 21, accountId: 'a1', home: 'me' },
+      { id: 'tax', vendor: 'Town Tax Office', bankMatch: 'town tax office', category: 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT', kind: '세금', method: 'auto', dueDay: 21, accountId: 'a1', home: 'me' }] };
+  const old = (id, d) => tx(id, d, `TOWN GOV WTRWORKS ${id}99 HOLDER`, 60, { merchant: 'Town Water Works', category: W });
+  const list = [old('o1', '2026-10-21'), old('o2', '2026-11-20'),
+    tx('n1', '2026-12-22', 'TOWN GOV WTRWORKS 123 HOLDER', 62, { merchant: 'Town Government', category: W }),
+    // 같은 관청 다른 은행 이름·다른 분류는 수도로 안 잡힘
+    tx('x1', '2026-12-21', 'TOWN GOV TAXOFFICE 555', 500, { merchant: 'Town Government', category: 'GOVERNMENT_AND_NON_PROFIT_TAX_PAYMENT' })];
+  const st = build(c, list, '2026-12-30');
+  const w = st.items.find(i => i.id === 'w');
+  assert.equal(w.key, 'paid'); assert.match(w.detail, /12월 22일/);
+  assert.notEqual(st.items.find(i => i.id === 'tax').key, 'paid'); // 세금 항목은 이름이 안 맞아 그대로
+});
+
+test("'안 나감' 전에: 같은 분류에 금액 비슷한 출금이 있으면 '이걸로 보여요, 확인해 주세요'", () => {
+  const W = 'RENT_AND_UTILITIES_WATER';
+  const c = { homes: [{ id: 'me', name: '우리 집' }], accounts: [{ id: 'a1', last4: '1111', home: 'me' }],
+    payments: [{ billId: 'w', month: '2026-11', paidDate: '2026-11-20', amount: 60 }],
+    bills: [{ id: 'w', vendor: 'Town Water Works', bankMatch: 'town water works', category: W, kind: '수도', method: 'auto', dueDay: 21, accountId: 'a1', home: 'me' }] };
+  const look = build(c, [tx('n1', '2026-12-22', 'SOMETHING NEW 1', 64, { category: W })], '2026-12-30').items[0];
+  assert.deepEqual([look.key, /이걸로 보여요/.test(look.detail)], ['pick', true]);
+  // 금액이 너무 다르거나 분류가 다르면 그대로 '안 나감'
+  assert.equal(build(c, [tx('n1', '2026-12-22', 'SOMETHING NEW 1', 400, { category: W })], '2026-12-30').items[0].key, 'missed');
+  assert.equal(build(c, [tx('n1', '2026-12-22', 'SOMETHING NEW 1', 64, { category: 'GENERAL_MERCHANDISE' })], '2026-12-30').items[0].key, 'missed');
+});

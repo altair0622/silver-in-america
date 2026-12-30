@@ -150,16 +150,34 @@
       && !(bill.category && t.category && bill.category !== t.category));
   }
 
+  // 은행 거래 이름 열쇠(숫자 든 단어 빼고 앞 네 단어). Plaid 가 붙이는 상호(merchant)는 같은 곳인데도 달마다 바뀔 때가 있어서
+  // (12-30 수도: 은행 이름은 그대로인데 상호만 관청 이름으로 바뀌어 '안 나감'으로 나옴) 은행 이름으로도 같은 곳을 알아본다.
+  const bankSig = t => words(t.name).filter(w => !/\d/.test(w)).slice(0, 4).join(' ');
+  // 이 항목과 이름이 맞았던 지난 거래들의 은행 이름 열쇠 — 같은 분류일 때만(같은 관청의 세금 같은 다른 청구와 안 섞이게)
+  function learnedSigs(bill, txs) {
+    const out = new Set();
+    for (const t of txs) {
+      if (!(t.amount > 0) || !nameMatches(bill, t)) continue;
+      if (bill.category && t.category !== bill.category) continue;
+      const k = bankSig(t);
+      if (k.split(' ').length >= 2) out.add(k);
+    }
+    return out;
+  }
+  const sameKind = (bill, t) => (bill.category ? t.category === bill.category : true);
+  const matchesBill = (bill, t, sigs) => nameMatches(bill, t) || (sigs.has(bankSig(t)) && sameKind(bill, t));
+
   // 아직 기록이 없는 항목마다 이름이 맞는 거래 중 예정일에 가장 가까운 것 하나. 한 거래는 한 항목에만 쓴다.
   // 2주마다 항목은 회차마다 하나씩 찾는다(paidCount = 이미 기록된 회차 수).
   function matchMonth(bills, ym, txs, { graceDays = 3, last4Of = () => '', isPaid = () => false, paidCount = id => (isPaid(id) ? 99 : 0), used = new Set() } = {}) {
     const out = [];
     for (const b of bills) {
       if (b.method === 'check') continue; // 수표는 사람이 고른다(checkCandidates)
+      const sigs = learnedSigs(b, txs);
       for (const day of dueDates(b, ym).slice(paidCount(b.id))) {
         const due = Date.parse(day);
         const hit = candidates(b, ym, txs, { graceDays, last4: last4Of(b.accountId), due: day })
-          .filter(t => !used.has(t.id) && nameMatches(b, t))
+          .filter(t => !used.has(t.id) && matchesBill(b, t, sigs))
           .sort((x, y) => Math.abs(Date.parse(x.date) - due) - Math.abs(Date.parse(y.date) - due))[0];
         if (!hit) continue;
         used.add(hit.id);
@@ -179,6 +197,17 @@
     // 우편으로 보낸 수표는 받는 곳이 은행에 넣기까지 몇 주 걸린다 → 예정일 뒤 한 달까지 본다(대표 12-03)
     return candidates({ ...bill, category: '' }, ym, txs, { ...opts, graceDays: Math.max(opts.graceDays || 0, CHECK_WAIT_DAYS) })
       .filter(t => isCheck(t) && near(t.amount));
+  }
+
+  // '안 나감'을 띄우기 전에: 예정일 앞뒤로 같은 분류(Plaid category)에 금액이 비슷한 출금이 있으면 그걸로 보인다고 묻는다.
+  // 이름이 또 바뀌어도 '안 나감'으로 겁주지 않게(지안 12-30). 분류가 없는 항목은 이렇게 짐작하지 않는다.
+  function lookalike(bill, ym, txs, { graceDays = 3, last4 = '', due = dueDate(bill, ym), used = new Set(), usual = null } = {}) {
+    if (!bill.category) return null;
+    const lo = Number(bill.amountMin) || usual, hi = Number(bill.amountMax || bill.amountMin) || usual;
+    const near = a => !(lo > 0) || (a >= lo * 0.6 && a <= hi * 1.4);
+    return candidates(bill, ym, txs, { graceDays, last4, due })
+      .filter(t => !used.has(t.id) && !t.pending && t.category === bill.category && near(t.amount))
+      .sort((x, y) => Math.abs(Date.parse(x.date) - Date.parse(due)) - Math.abs(Date.parse(y.date) - Date.parse(due)))[0] || null;
   }
 
   /* ---------- 지난달과 비교 ---------- */
@@ -233,7 +262,7 @@
   }
 
   const api = { pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
-    fromPlaid, kindOf, recurring, words, nameMatches, candidates, matchMonth, CHANGE_PCT, CHANGE_USD, change };
+    fromPlaid, kindOf, recurring, words, nameMatches, bankSig, candidates, matchMonth, lookalike, CHANGE_PCT, CHANGE_USD, change };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.L = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

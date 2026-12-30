@@ -55,6 +55,12 @@ function build(copy, txs, today) {
     if (b.method === 'check' && L.checkCandidates(b, ym, txs, { graceDays: grace, last4: last4Of(b.accountId) }).filter(t => !used.has(t.id)).length) {
       return { ...base, key: 'pick', label: '? 확인', detail: '수표가 빠져나간 것 같아요 · PC 앱에서 "이 수표 맞나요?" 골라 주세요' };
     }
+    if (today > deadline) {
+      // 평소 금액: 이 항목의 지난 기록 가운데 값(금액은 화면에 안 냄 — 비슷한지 보는 데만)
+      const past = (copy.payments || []).filter(p => p.billId === b.id && Number(p.amount) > 0).map(p => Number(p.amount)).sort((x, y) => x - y);
+      const look = b.method !== 'check' && L.lookalike(b, ym, txs, { graceDays: grace, last4: last4Of(b.accountId), due, used, usual: past.length ? past[Math.floor(past.length / 2)] : null });
+      if (look) return { ...base, key: 'pick', label: '? 확인', detail: `${dayLabel(look.date)} 나간 출금이 이걸로 보여요 · 확인해 주세요` };
+    }
     const how = HOW[b.method] && today >= L.addDays(due, -7) ? ` · ${HOW[b.method]}` : '';
     if (b.addedOn && due < b.addedOn) return { ...base, key: 'wait', before: true, label: `○ 확인해 주세요${frac}`, detail: `${dayLabel(due)} 예정 · 앱에 넣기 전 날짜예요 — PC 앱에서 나갔는지 봐 주세요` };
     if (today <= deadline) return { ...base, key: 'wait', label: `○ 아직${frac}`, detail: `${dayLabel(due)} 예정${how}` };
