@@ -1,0 +1,62 @@
+'use strict';
+/*
+ * 대표 댁 Bilt 카드 챙기기 한 칸(지안 12-30, 대표 "넣어 줘" — 2주 포커스의 새 기능 멈춤에서 이것만 예외).
+ * 카드 안쪽은 재윤이 읽어 상태 파일을 만들고, 여기서는 그 파일을 읽어 보여 주기만 한다.
+ * 상태 파일 경로는 코드에 적지 않는다(공개 저장소) — server/.data/bilt-config.json { "statusFile": "..." } 에서 읽는다(git 제외).
+ * 설정이 없으면 이 칸은 아예 안 나온다. 금액·카드 끝자리·주소는 파일에도 화면에도 알림에도 없다.
+ * 상태 파일: { cycleStart, cycleEnd, checkedAt, living: ok|tight|short|unknown, housing: posted|waiting|unknown, autopayDate|null }
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const STALE_DAYS = 7;     // 확인한 지 이보다 오래되면 '다시 확인 필요'(지안 12-30)
+const NEAR_DAYS = 3;      // 마감이 이만큼 남았을 때부터는
+const NEAR_STALE_DAYS = 2; // 확인한 지 이틀 넘으면 '다시 확인 필요'
+const ALERT_BEFORE = 3;   // 마감 3일 전 아침에 한 번
+
+const isDate = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && !Number.isNaN(Date.parse(s));
+const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5); // b - a (날짜만)
+const dayLabel = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+const addDays = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10);
+
+// 설정 → 상태 파일 읽기. 설정 없음 = null(칸 없음). 설정은 있는데 파일이 없거나 깨짐 = { missing: true }
+function read(dataDir) {
+  let cfg;
+  try { cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-config.json'), 'utf8')); } catch { return null; }
+  if (!cfg || !cfg.statusFile) return null;
+  try { return JSON.parse(fs.readFileSync(cfg.statusFile, 'utf8')); } catch { return { missing: true }; }
+}
+
+/*
+ * s: read() 결과, today: 'YYYY-MM-DD'
+ * 돌려주는 것: null(칸 없음) 또는 { recheck, reason, cycleEnd, daysLeft, living, housing, checked, autopay }
+ * recheck 이면 ✓ 를 보이지 않는다 — 옛 상태가 맞는 것처럼 보이면 안 된다.
+ */
+function judge(s, today) {
+  if (s == null) return null;
+  const v = { recheck: false, reason: '' };
+  const ok = s && !s.missing && isDate(s.cycleEnd) && typeof s.checkedAt === 'string' && isDate(s.checkedAt.slice(0, 10));
+  if (!ok) return { ...v, recheck: true, reason: '재윤의 확인 파일이 없어요' };
+  const checked = s.checkedAt.slice(0, 10);
+  Object.assign(v, { cycleEnd: s.cycleEnd, daysLeft: daysBetween(today, s.cycleEnd), checked,
+    living: ['ok', 'tight', 'short'].includes(s.living) ? s.living : 'unknown',
+    housing: ['posted', 'waiting'].includes(s.housing) ? s.housing : 'unknown',
+    autopay: isDate(s.autopayDate) ? s.autopayDate : null });
+  const age = daysBetween(checked, today);
+  if (v.daysLeft < 0) Object.assign(v, { recheck: true, reason: '이 주기는 끝났어요 — 새 주기 확인이 아직이에요' });
+  else if (age > STALE_DAYS) Object.assign(v, { recheck: true, reason: `확인한 지 ${age}일 지났어요` });
+  else if (v.daysLeft <= NEAR_DAYS && age > NEAR_STALE_DAYS) Object.assign(v, { recheck: true, reason: `마감이 가까운데 확인한 지 ${age}일 지났어요` });
+  return v;
+}
+
+// 마감 3일 전 아침, 끝나지 않았으면(또는 다시 확인 필요면) 한 번. 끝났으면 null. 알림 글에도 금액 없음
+function alertFor(v, today) {
+  // 파일이 없으면 마감일을 몰라 '3일 전'을 셀 수 없다 → 알림 없음, 화면의 '다시 확인 필요'로만
+  if (!v || !v.cycleEnd || addDays(v.cycleEnd, -ALERT_BEFORE) !== today) return null;
+  if (!v.recheck && v.housing === 'posted' && v.living === 'ok') return null;
+  const body = v.recheck ? `${dayLabel(v.cycleEnd)} 마감 — 다시 확인이 필요해요`
+    : `${dayLabel(v.cycleEnd)} 마감 — ${[v.housing !== 'posted' && '집 대출', v.living !== 'ok' && '생활비'].filter(Boolean).join('·')} 아직이에요`;
+  return { title: 'Bilt 마감 3일 전', body };
+}
+
+module.exports = { read, judge, alertFor, dayLabel, STALE_DAYS };

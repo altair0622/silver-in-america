@@ -11,6 +11,7 @@ const path = require('node:path');
 const P = require('./webpush.js');
 const { messageFor } = require('./alerts.js');
 const BillsPage = require('./bills-page.js');
+const Bilt = require('./bilt.js');
 
 const PORT = Number(process.env.PUSH_PORT || 8791);
 const WEB = path.join(__dirname, 'push-web');
@@ -69,7 +70,8 @@ function createServer() {
       if (req.method === 'GET' && where === '/bills') {
         let st = null;
         try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
-        return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams)), 'text/html; charset=utf-8');
+        const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv')); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
+        return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams, bilt)), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);
       if (req.method !== 'POST' || !['/subscribe', '/test', '/state', '/ack'].includes(where)) return send(404, { error: 'not found' });

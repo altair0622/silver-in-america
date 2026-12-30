@@ -62,6 +62,11 @@ async function runDaily(d) {
   if (!bankOk && state.failNotified !== d.today) {
     if (await push(FAIL_MESSAGE, '확인 못 함')) { state.failNotified = d.today; d.save(state); }
   }
+  // Bilt 마감 3일 전 아침, 끝나지 않았으면 한 번(지안 12-30). 같은 주기에 두 번 보내지 않는다
+  const bm = d.bilt ? d.bilt() : null;
+  if (bm && state.biltNotified !== bm.key) {
+    if (await push(bm.message, 'Bilt 마감 3일 전')) { state.biltNotified = bm.key; d.save(state); }
+  }
   // 알릴 것이 없는 날에도 폰 등록이 살아 있는지 본다
   if (!noPhone && !d.phones()) { noPhone = true; d.log('알림 받을 폰이 없음(등록이 사라짐)'); }
 
@@ -104,6 +109,7 @@ async function main() {
       transactions: () => Object.values(bank.readStore().tx),
       accountHomes: () => { try { return A.accountHomes(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
       phones: () => phone.readStore().subs.length,
+      bilt: () => { const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
       send: async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
       save: s => put('alerts.json', JSON.stringify(s)), log,
     });

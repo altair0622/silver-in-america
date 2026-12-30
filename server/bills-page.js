@@ -24,6 +24,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .alert { border:3px solid var(--bad); border-radius:14px; padding:16px; margin:0 0 20px; } .alert .big { color:var(--bad); }
 .calm { border:2px solid var(--ok); border-radius:14px; padding:16px; margin:0 0 20px; } .calm .big { color:var(--ok); } .alert p:last-of-type, .calm p:last-child { margin-bottom:8px; }
 .big { font-size:1.35rem; font-weight:800; margin:0 0 6px; }
+.bilt { border:2px solid var(--accent); border-radius:14px; padding:16px; margin:0 0 20px; background:var(--surface); } .bilt .big { font-size:1.15rem; } .bilt ul { margin:8px 0; }
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
 .why { display:block; margin-top:4px; font-size:.95rem; }
@@ -115,7 +116,7 @@ function yearHtml(yr, link, view, pickM) {
 }
 
 // q: 주소 뒤 고르기(URLSearchParams 또는 {}) — home(집), y(big/all), m(전부 보기에서 고른 달 0~11)
-function render(st, q) {
+function render(st, q, bilt) {
   const get = k => (q && typeof q.get === 'function' ? q.get(k) : q?.[k]) ?? null;
   if (!st) {
     return page('이번 달 공과금', `<h1>이번 달 공과금</h1><p>아직 결과가 없어요.</p>
@@ -154,6 +155,8 @@ function render(st, q) {
   }
   // 지난 달 안 나감 한 줄(지안 12-29) — 0건이면 안 보임
   if (st.prevMissed.length) h += `<p class="bad"><a href="${link({ tab: 'history', m: null })}">! 지난 달 안 나감 ${st.prevMissed.length} — 눌러서 보기</a> <span class="muted">(${st.prevMissed.map(i => esc(i.name)).join(', ')})</span></p>`;
+  // Bilt 카드 챙기기 — 대표 댁에만(지안 12-30). 아버님 댁·설정이 없으면 안 나옴
+  if (bilt && (!home || home === homes[0]?.id)) h += biltHtml(bilt, st.items.filter(i => /bilt/i.test(`${i.vendor} ${i.name}`)));
   if (c.pick) h += `<h2>확인해 주세요</h2><ul>${of('pick').map(row).join('')}</ul>`;
   const rest = [...of('wait'), ...of('paid')];
   if (rest.length) {
@@ -174,6 +177,26 @@ function render(st, q) {
     const t = (k, label) => `<a class="${tab === k ? 'on' : ''}" href="${link({ tab: k === 'now' ? null : k, m: null })}"${tab === k ? ' aria-current="page"' : ''}>${label}</a>`;
     return h + `<nav class="tabs" aria-label="화면">${t('now', '이번 달')}${t('history', '지난 기록')}${t('list', '설정')}</nav>`;
   }
+}
+
+// Bilt 한 칸: 마감일·남은 날, 생활비, 집 대출, 누가 언제 확인했나. 확인이 오래됐으면 ✓ 대신 '다시 확인 필요'
+const BL = { ok: ['paid', '✓ 됨'], tight: ['pick', '아슬'], short: ['missed', '모자람'], unknown: ['wait', '모름'] };
+const BH = { posted: ['paid', '✓ 찍힘'], waiting: ['wait', '아직'], unknown: ['wait', '모름'] };
+const dl = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
+function biltHtml(v, cardItems) {
+  let h = '<div class="box bilt"><h2 style="margin-top:0">Bilt 카드</h2>';
+  if (v.cycleEnd && v.daysLeft >= 0) h += `<p class="big">이번 주기 마감 ${dl(v.cycleEnd)} · ${v.daysLeft ? `${v.daysLeft}일 남음` : '오늘'}</p>`;
+  if (v.recheck) {
+    h += `<p class="bad"><b>다시 확인 필요</b> — ${esc(v.reason)}</p>`;
+  } else {
+    const li = ([k, t], name) => `<li class="k-${k}"><div><b>${name}</b></div><span class="badge">${t}</span></li>`;
+    h += `<ul>${li(BL[v.living], '생활비')}${li(BH[v.housing], '집 대출')}</ul>`;
+    if (v.living === 'tight') h += '<p class="muted">생활비는 넘겼지만 환불이 들어오면 모자랄 수 있어요.</p>';
+  }
+  // 은행 거래로 이미 보이는 것(카드값이 빠져나감)만 — 집 대출이 찍혔는지는 은행 거래로 짐작하지 않는다
+  if (cardItems.length) h += '<ul>' + cardItems.map(i => `<li class="k-${esc(i.key)}"><div><b>카드값</b><span class="d">${esc(i.detail)} · 은행 거래</span></div><span class="badge">${esc(i.label)}</span></li>`).join('') + '</ul>';
+  if (v.checked) h += `<p class="muted">재윤이 ${dl(v.checked)}에 확인${v.autopay ? ` · 자동 결제 ${dl(v.autopay)}` : ''}</p>`;
+  return h + '</div>';
 }
 
 // 지난 기록 탭: 앞으로 1년 + 최근 여섯 달 항목별 나간 금액(PC 앱 '지난 기록'과 같은 순서)
