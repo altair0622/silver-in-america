@@ -227,20 +227,39 @@ function biltMoneyHtml(v, d) {
   const homeOut = (d.payments || []).find(p => p.housing);
   const pays = (d.payments || []).filter(p => !p.housing);
   const main = pays.find(p => p.side === 'bank') || pays.find(p => p.side === 'bilt');
-  if (main) h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${main.pending ? '' : '✓ '}${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</b></div>`;
+  // 카드값: 같은 쪽(통장) 최근 두 번 — 작은 자동 납부만 보이면 얼마 나갔는지 모른다(대표 12-30)
+  const shown = main ? [main, ...pays.filter(p => p.side === main.side && p !== main).slice(0, 1)] : [];
+  shown.forEach((p, k) => { h += `<div><span>${k ? '' : '카드값'}</span><b class="${p.pending ? '' : 'ok'}">${p.pending ? '' : '✓ '}${dl(p.date)} ${usd(p.amount)}${p.pending ? ' · 처리 중' : ''}</b></div>`; });
   h += '</div>';
   const biltSide = pays.find(p => p.side === 'bilt');
   if (main && main.side === 'bank' && biltSide) h += `<p class="muted">Bilt 쪽: ${dl(biltSide.date)} ${biltSide.pending ? '처리 중이에요' : '받았어요'}</p>`;
   if (homeOut) h += `<p class="muted">집 대출이 통장에서 나감: ${dl(homeOut.date)}${homeOut.from ? ` (${esc(homeOut.from)})` : ''}</p>`;
   // 누르면 펼쳐지는 목록(스크립트 없이 details)
   const counted = d.lines.filter(l => l.kind === 'living' || l.kind === 'refund').sort((x, y) => x.date.localeCompare(y.date));
+  const r2 = n => Math.round(n * 100) / 100;
+  // 기다리는 환불: 그 가게의 산 줄에서 남은 환불만큼 빼서 '센 금액'을 보인다. 이번 주기에 산 줄이 없으면(지난 주기에 삼) 따로 − 한 줄
+  const waitLeft = new Map((d.awaitItems || []).map(x => [x, x.left]));
+  const holds = new Map();
+  for (const l of counted.filter(x => x.amount > 0).slice().reverse()) for (const [x, left] of waitLeft) {
+    if (left > 0 && String(l.name || '').toUpperCase().includes(x.name.toUpperCase())) { const take = Math.min(left, l.amount); holds.set(l, take); waitLeft.set(x, r2(left - take)); break; }
+  }
+
   const li = (name, when, amt, cls = '') => `<li class="${cls}"><span>${esc(name)} <small>${when}</small></span><span class="n">${amt}</span></li>`;
   const money = n => `${n < 0 ? '−' : ''}${usd(Math.abs(n))}`;
+  const lineOf = l => {
+    const hold = holds.get(l) || 0;
+    if (!hold) return li(l.name, dl(l.date), money(l.amount));
+    const kept = r2(l.amount - hold);
+    return li(l.name, `${dl(l.date)} · 환불 기다림 · ${kept > 0 ? `${usd(hold)} 안 셈` : '안 셈'}`, kept > 0 ? money(kept) : `<s>${usd(l.amount)}</s>`, 'soon');
+  };
+  const carried = [...waitLeft].filter(([, left]) => left > 0); // 지난 주기에 산 것의 환불 기다림(재윤 carryOver)
   let list = `<h3>매달 나가는 돈 <span class="n">${usd(w.safeM + w.upCounted)}</span></h3><ul class="bl">`
-    + counted.filter(l => l.m).map(l => li(l.name, `${dl(l.date)} ✓`, money(l.amount))).join('')
+    + counted.filter(l => l.m).map(l => (holds.get(l) ? lineOf(l) : li(l.name, `${dl(l.date)} ✓`, money(l.amount)))).join('')
+    + carried.filter(([x]) => x.monthly).map(([x, left]) => li(x.name, '지난 주기에 산 것 · 환불 기다림', `−${usd(left)}`, 'soon')).join('')
     + w.upcoming.map(u => li(u.name, `${dl(u.date)} 예정${u.edge ? ' · 마감에 걸릴 수 있음(계산에서 뺌)' : ''}`, `~${usd(u.amount)}`, 'soon')).join('') + '</ul>';
   list += `<h3>내가 따로 쓴 돈 <span class="n">${usd(w.safeO)}</span></h3><ul class="bl">`
-    + counted.filter(l => !l.m).map(l => li(l.name, dl(l.date), money(l.amount))).join('') + '</ul>';
+    + counted.filter(l => !l.m).map(lineOf).join('')
+    + carried.filter(([x]) => !x.monthly).map(([x, left]) => li(x.name, '지난 주기에 산 것 · 환불 기다림', `−${usd(left)}`, 'soon')).join('') + '</ul>';
   const rest = d.lines.filter(l => KIND_KO[l.kind]).sort((x, y) => x.date.localeCompare(y.date));
   if (rest.length) list += '<h3>아직 안 센 것</h3><ul class="bl">' + rest.map(l => li(l.name, `${dl(l.date)} · ${KIND_KO[l.kind]}`, money(l.amount))).join('') + '</ul>';
   h += `<details><summary>가게마다 보기</summary>${list}</details>`;

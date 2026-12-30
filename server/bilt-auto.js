@@ -67,7 +67,9 @@ function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
   const expected = Number(th.expectedHousing || 0);
   const stableNames = rule.livingStatus?.stableMerchants || [];
   // 매달 나가는 가게(막대의 '매달 나가는 돈'): 재윤 규칙 파일에서 먼저, 없으면 이 PC 설정(server/.data/bilt-view.json) — 코드에 적지 않는다
-  const monthly = (rule.monthlyMerchants || rule.livingStatus?.stableMerchants || opts.monthlyMerchants || []).map(String).filter(Boolean);
+  // 모양: ['가게', …] 또는 [{ name }] 또는 { items: [{ name }] }(재윤 12-30 형식)
+  const names = x => (Array.isArray(x) ? x : Array.isArray(x?.items) ? x.items : []).map(v => (typeof v === 'string' ? v : v?.name)).map(v => String(v || '').trim()).filter(Boolean);
+  const monthly = [rule.monthlyMerchants, rule.livingStatus?.stableMerchants, opts.monthlyMerchants].map(names).find(l => l.length) || [];
   const monthlyOf = t => monthly.find(m => has(t, [m])) || '';
   // 기다리는 환불(재윤 awaitingRefunds, status waiting 만). 재윤 규칙 carryOver: 산 주기와 상관없이 지금 주기 생활비에서 뺀다.
   // autoReceived: 같은 가게 환불이 구매일 뒤에 처리됐으면(어느 주기든, 이번 주기 마감까지) 그만큼 덜 뺀다 — 두 번 빼지 않게
@@ -114,6 +116,7 @@ function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
     const need = living_ === 'short' ? up(line - living) : living_ === 'tight' ? up(line - safe) : 0;
     return { living: living_, housing: posted ? 'posted' : 'waiting',
       detail: { living: r2(living), safe: r2(safe), awaitLeft: r2(awaitLeft), awaitingList: Boolean(awaiting), review: r2(review),
+        awaitItems: counted.map(w => ({ name: w.name, left: r2(w.left), monthly: w.monthly })),
         awaitMonthly: r2(counted.filter(w => w.monthly).reduce((s, w) => s + w.left, 0)), awaitOther: r2(counted.filter(w => !w.monthly).reduce((s, w) => s + w.left, 0)),
         housing: r2(housing), housingDates: hDates, base: r2(base), line: r2(line), pct: base > 0 ? r2((100 * living) / base) : null, need, lines } };
   };

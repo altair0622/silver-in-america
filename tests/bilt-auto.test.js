@@ -185,12 +185,19 @@ test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론
   assert.deepEqual([w.safeM, w.safeO, w.upCounted, w.say], [120, 40, 30, 'more']); // GYMCO 는 작은 쪽(30), INSURECO 는 1/5 예정 → 마감 이틀 안이라 뺌
   assert.ok(Math.abs(w.safeM + w.upCounted + w.safeO + w.more - r.detail.line) < 0.011, '네 칸 합 = 25% 기준');
   assert.equal(w.upcoming.find(u => u.name === 'INSURECO').edge, true);
-  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00' })), detail: { ...r.detail, payments: [{ date: '2026-12-28', amount: 50, side: 'bank', from: 'Some Bank' }, { date: '2026-12-28', amount: 50, side: 'bilt', pending: true }] }, money: true };
+  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T09:00' })), detail: { ...r.detail, payments: [{ date: '2026-12-28', amount: 50, side: 'bank', from: 'Some Bank' }, { date: '2026-12-28', amount: 50, side: 'bilt', pending: true }, { date: '2026-12-03', amount: 200, side: 'bank', from: 'Some Bank' }] }, money: true };
   const h = render(st, { home: 'me' }, v);
   assert.match(h, /1월 6일까지 · 7일 남음/);
   assert.match(h, /따로 <span class="amt-blue">\$60\.00<\/span> 더 쓰면 안정권이에요/);
   assert.match(h, /25% = \$250\.00/); assert.match(h, /매달 나가는 돈 · 곧 나감<\/span><b class="">\$30\.00/);
   assert.match(h, /기다리는 환불 \$100\.00은 따로 쓴 돈에서 뺐어요/);
+  // 목록: 환불 기다리는 줄은 흐리게 '안 셈', 따로 쓴 돈 줄들의 합 = 합계
+  const own = h.split('내가 따로 쓴 돈 <span class="n">')[1];
+  assert.match(own, /^\$40\.00/); assert.match(own, /SHOEMART <small>12월 12일 · 환불 기다림 · 안 셈<\/small><\/span><span class="n"><s>\$100\.00<\/s>/);
+  const sum = [...own.split('</ul>')[0].matchAll(/<span class="n">(−?)\$([\d.,]+)<\/span>/g)].reduce((t, m) => t + (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')), 0);
+  assert.equal(sum, 40);
+  // 카드값 최근 두 번
+  assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><\/div><div><span><\/span><b class="ok">✓ 12월 3일 \$200\.00/);
   assert.match(h, /아직 · 지난번 \$1,000\.00로 계산/); assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00/);
   assert.match(h, /<details><summary>가게마다 보기<\/summary>[\s\S]*GYMCO <small>12월 20일 예정[\s\S]*INSURECO <small>1월 5일 예정 · 마감에 걸릴 수 있음[\s\S]*아직 안 센 것[\s\S]*CAFE/);
   assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/);
@@ -222,4 +229,12 @@ test('이 PC 자료에서 Bilt 카드 계좌만 골라 상태 값만 쓴다', ()
   assert.equal(A.refresh(dir, { ...store, items: [{ itemId: 'i1', needsRelink: true }, { itemId: 'i2' }] }, '2026-12-30').conn, 'broken');
   assert.equal(A.refresh(dir, { ...store, accounts: { chk: store.accounts.chk } }, '2026-12-30'), null); // Bilt 안 이어짐
   fs.rmSync(dir, { recursive: true });
+});
+
+test("매달 가게 목록은 ['이름'] · [{ name }] · { items: [{ name }] } 모양 다 읽는다(재윤 규칙 12-30 형식)", () => {
+  const txs = [...lastHousing, t('2026-12-10', 'PHONECO', 120), t('2026-12-12', 'GROCER', 40)];
+  for (const m of [['PHONECO'], [{ name: 'PHONECO' }], { items: [{ name: 'PHONECO', what: '휴대폰' }], owner: 'x' }]) {
+    const r = A.compute({ ...rule, livingStatus: {}, monthlyMerchants: m }, txs, '2026-12-30');
+    assert.equal(r.detail.view.paidM, 120);
+  }
 });
