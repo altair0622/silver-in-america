@@ -305,12 +305,17 @@ test('카드값 두 줄·집 대출 날짜: 지난 것은 어느 기간에 쓴 �
     { date: '2026-12-20', name: 'CAFE', amount: 9, kind: 'pending' }, { date: '2026-12-02', name: 'HOME', amount: 1000, kind: 'housing' }];
   const view = { paidM: 0, other: 280, safeM: 0, safeO: 280, safeNow: 280, upcoming: [], upCounted: 0, say: 'ok', margin: 30, more: 0 };
   const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: 280, safe: 280, awaitLeft: 0, awaitItems: [], housing: 0, housingDates: [], base: 1000, line: 250, lines, view,
-    payments: [{ date: '2026-12-28', amount: 50, side: 'bank', forStart: '2026-11-07', forEnd: '2026-12-06' }, { date: '2026-12-03', amount: 200, side: 'bank', forStart: '2026-10-07', forEnd: '2026-11-06' }],
+    payments: [{ date: '2026-12-28', amount: 50, side: 'bank', forStart: '2026-11-07', forEnd: '2026-12-06' }, { date: '2026-11-03', amount: 200, side: 'bank', forStart: '2026-09-07', forEnd: '2026-10-06' }],
     housingNext: { from: '2027-01-01', to: '2027-01-04' }, cardNext: { from: '2027-01-27', to: '2027-01-28' } };
   const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T11:00', living: 'ok', housing: 'waiting' })), detail, money: true };
   const h = render(st, { home: 'me' }, v);
   assert.match(h, /집 대출<\/span><b>1월 1~4일쯤 예정<\/b><small>지난번 \$1,000\.00로 계산<\/small><\/div>/);
-  assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><small>11월 7일~12월 6일에 쓴 돈의 남은 금액<\/small>/);
+  // 11월 3일 낸 돈은 그 주기 시작(11-07) 전이라 미리 낸 돈 아님 → 한 줄
+  assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><small>11월 7일~12월 6일에 쓴 돈<\/small><\/div>/);
+  // 주기 안에 미리 낸 돈이 있으면: 합계 + 미리 낸 돈 + 남은 금액, '쓴 돈의 전부'라고 하지 않음
+  const pre = render(st, { home: 'me' }, { ...v, detail: { ...detail, payments: [detail.payments[0], { date: '2026-12-03', amount: 200, side: 'bank', forStart: '2026-10-07', forEnd: '2026-11-06' }, { date: '2026-12-02', amount: 70, side: 'bilt' }] } });
+  assert.match(pre, /카드값<\/span><b class="ok">✓ 낸 돈 \$250\.00<\/b><small>11월 7일~12월 28일에 낸 돈<\/small><small>미리 낸 돈 · 12월 3일 \$200\.00<\/small><small>남은 금액 · 12월 28일 \$50\.00<\/small><\/div>/);
+  assert.doesNotMatch(pre, /쓴 돈의 전부|에 쓴 돈의 남은/);
   assert.match(h, /<b>1월 27~28일쯤 예정 · 지금까지 \$282\.00<\/b><small>12월 7일~1월 6일에 쓴 돈<\/small>/); // 300 − 20 + 2
   assert.doesNotMatch(h, /마감 전에 확인해 주세요/);
   const late = render(st, { home: 'me' }, { ...v, daysLeft: 2 });

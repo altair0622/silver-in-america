@@ -285,9 +285,19 @@ function biltMoneyHtml(v, d) {
   // 카드값 두 줄(대표 12-30 "어느 기간에 쓴 돈인지 헷갈림"): 지난 것 = 어느 기간에 쓴 돈, 다음 것 = 이번 기간에 지금까지 쌓인 돈
   const range = (a, b) => `${dl(a)}~${dl(b)}`;
   if (main) {
-    const earlier = main.forStart && pays.some(p => p !== main && p.side === main.side && p.date >= main.forStart && p.date < main.date);
-    h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${main.pending ? '' : '✓ '}${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</b>`
-      + (main.forStart ? `<small>${range(main.forStart, main.forEnd)}에 쓴 돈${earlier ? '의 남은 금액' : ''}</small>` : '') + '</div>';
+    // 미리 낸 돈(지안 12-30): 같은 쪽에서 그 주기 시작~이번 납부 전에 낸 것. 지난 납기분이 섞였을 수 있어 '쓴 돈의 전부'라 하지 않고 '낸 돈'으로만
+    const earlier = main.forStart ? pays.filter(p => p !== main && p.side === main.side && !p.pending && p.date >= main.forStart && p.date < main.date).sort((x, y) => x.date.localeCompare(y.date)) : [];
+    const mark = main.pending ? '' : '✓ ';
+    if (earlier.length) {
+      const total = r2c([main, ...earlier].reduce((t, p) => t + p.amount, 0));
+      h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${mark}낸 돈 ${usd(total)}${main.pending ? ' · 처리 중' : ''}</b>`
+        + `<small>${range(main.forStart, main.date)}에 낸 돈</small>`
+        + earlier.map(p => `<small>미리 낸 돈 · ${dl(p.date)} ${usd(p.amount)}</small>`).join('')
+        + `<small>남은 금액 · ${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</small></div>`;
+    } else {
+      h += `<div><span>카드값</span><b class="${main.pending ? '' : 'ok'}">${mark}${dl(main.date)} ${usd(main.amount)}${main.pending ? ' · 처리 중' : ''}</b>`
+        + (main.forStart ? `<small>${range(main.forStart, main.forEnd)}에 쓴 돈</small>` : '') + '</div>';
+    }
   }
   if (d.cardNext && d.cycleStart) {
     // 쌓인 돈: 처리된 사용 + 이자·수수료 − 환불. 납부·처리 중·집 대출(상계됨)은 안 셈
