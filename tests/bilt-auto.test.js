@@ -35,6 +35,12 @@ test('상계 줄은 환불로 안 빼고, 카드값·수수료·처리 전·송�
   assert.deepEqual([r.living, r.housing], ['ok', 'posted']); // 270 ≥ 250 (상계 줄을 뺐다면 마이너스)
 });
 
+test('Plaid 처럼 상계 줄이 집 대출 이름에 음수로 와도 환불로 빼지 않는다', () => {
+  const r = A.compute(rule, [t('2026-12-01', 'HOUSING PAYMENT', 1000), t('2026-12-01', 'HOUSING PAYMENT', -1000),
+    t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-10', 'HOUSING PAYMENT', -1000), t('2026-12-11', 'PHONECO', 300)], '2026-12-30');
+  assert.deepEqual([r.living, r.housing], ['ok', 'posted']);
+});
+
 test('환불될 수 있는 지출만으로 넘기면 아슬, 환불은 처리된 주기에서 뺀다', () => {
   const base = [...lastHousing, t('2026-12-10', 'HOUSING PAYMENT', 1000), t('2026-12-11', 'PHONECO', 100)];
   assert.equal(A.compute(rule, [...base, t('2026-12-12', 'SHOES', 200)], '2026-12-30').living, 'tight');

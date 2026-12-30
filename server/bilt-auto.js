@@ -39,6 +39,8 @@ function compute(rule, txs, today, conn = 'ok', at = new Date()) {
   for (const t of txs.filter(x => x.date >= start && x.date <= end)) {
     if (t.pending) continue; // 처리 전은 생활비에도 집 대출에도 안 센다
     if (has(t, kinds.housingOffset?.nameContains)) continue;                         // 집 대출 상계 줄 — 환불로 빼지 않는다(먼저 거름)
+    // Plaid 에서는 상계 줄이 집 대출과 같은 이름에 음수로 온다(12-30 실제 연결로 확인) — 이것도 상계로 보고 거른다
+    if (t.amount < 0 && has(t, kinds.housing?.nameContains)) continue;
     if (t.amount > 0 && has(t, kinds.housing?.nameContains)) { housing += t.amount; continue; }
     if (has(t, kinds.feeOrInterest?.nameContains)) continue;                         // 수수료·이자(면제 credit 포함) 안 셈
     if (t.amount < 0 && has(t, kinds.cardPayment?.nameContains)) continue;           // 카드값 납부 안 셈

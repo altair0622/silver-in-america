@@ -129,13 +129,15 @@ async function lastUpdates() {
 }
 
 const RELINK_CODES = new Set(['ITEM_LOGIN_REQUIRED', 'PENDING_EXPIRATION', 'PENDING_DISCONNECT']);
+// 신용카드, 그리고 Bilt 쪽 계좌(포인트·집 납부 등 카드가 아닌 것도)는 공과금 짝 맞추기·'평소와 다른 출금'에 섞지 않는다(12-30)
+const isCard = a => Boolean(a && (a.type === 'credit' || /bilt|cardless/i.test(a.institution || '')));
 const relinkList = s => s.items.filter(i => i.needsRelink).map(i => ({ itemId: i.itemId, institution: i.institution || '은행' }));
 
 function listTransactions(from, to) {
   const s = readStore();
   return Object.values(s.tx)
     .filter(t => t.date >= from && t.date <= to)
-    .map(t => ({ ...t, mask: s.accounts[t.accountId]?.mask || '', accountName: s.accounts[t.accountId]?.name || '', ...(s.accounts[t.accountId]?.type === 'credit' ? { credit: true } : {}) }))
+    .map(t => ({ ...t, mask: s.accounts[t.accountId]?.mask || '', accountName: s.accounts[t.accountId]?.name || '', ...(isCard(s.accounts[t.accountId]) ? { credit: true } : {}) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
@@ -256,7 +258,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // server/daily.js(하루 한 번 확인)가 같은 함수를 쓴다
-module.exports = { syncAll, lastUpdates, readStore, refreshPhoneStatus, env: PLAID_ENV };
+module.exports = { isCard, syncAll, lastUpdates, readStore, refreshPhoneStatus, env: PLAID_ENV };
 
 // 이 PC 안에서만 열리게 127.0.0.1 에만 묶는다
 if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
