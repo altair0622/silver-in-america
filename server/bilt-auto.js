@@ -28,6 +28,20 @@ const NEEDS_REVIEW = /PAYPAL/i; // 일반 물건값일 수도 있어 애매 — 
  */
 const r2 = x => Math.round(x * 100) / 100;
 const up = x => (x > 0 ? Math.ceil(Math.round(x * 1000) / 10) / 100 : 0); // 모자란 돈은 센트에서 올림
+// 매달 가게 목록 읽기: ['가게'] · [{ name, alsoMatch }] · { items: [{ name, alsoMatch }] }(재윤 12-30 형식). 없으면 [].
+// 있는데 모양이 틀리면 RuleShapeError — 조용히 틀린 계산을 하지 않고 '다시 확인 필요'로
+class RuleShapeError extends Error {}
+function monthlyList(x) {
+  if (x == null) return [];
+  const list = Array.isArray(x) ? x : x && typeof x === 'object' && Array.isArray(x.items) ? x.items : null;
+  if (!list) throw new RuleShapeError('monthlyMerchants');
+  return list.map(v => {
+    const name = String(typeof v === 'string' ? v : v?.name || '').trim();
+    if (!name) throw new RuleShapeError('monthlyMerchants.name');
+    const also = typeof v === 'object' && v ? [].concat(v.alsoMatch || []).map(a => String(a).trim()).filter(Boolean) : [];
+    return { name, match: [name, ...also] };
+  });
+}
 const RANK = { short: 0, unknown: 0, tight: 1, ok: 2 };
 const worse = (a, b) => (RANK[a] <= RANK[b] ? a : b);
 
@@ -68,9 +82,8 @@ function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
   const stableNames = rule.livingStatus?.stableMerchants || [];
   // 매달 나가는 가게(막대의 '매달 나가는 돈'): 재윤 규칙 파일에서 먼저, 없으면 이 PC 설정(server/.data/bilt-view.json) — 코드에 적지 않는다
   // 모양: ['가게', …] 또는 [{ name }] 또는 { items: [{ name }] }(재윤 12-30 형식)
-  const names = x => (Array.isArray(x) ? x : Array.isArray(x?.items) ? x.items : []).map(v => (typeof v === 'string' ? v : v?.name)).map(v => String(v || '').trim()).filter(Boolean);
-  const monthly = [rule.monthlyMerchants, rule.livingStatus?.stableMerchants, opts.monthlyMerchants].map(names).find(l => l.length) || [];
-  const monthlyOf = t => monthly.find(m => has(t, [m])) || '';
+  const monthly = [rule.monthlyMerchants, rule.livingStatus?.stableMerchants, opts.monthlyMerchants].map(monthlyList).find(l => l.length) || [];
+  const monthlyOf = t => monthly.find(m => has(t, m.match))?.name || '';
   // 기다리는 환불(재윤 awaitingRefunds, status waiting 만). 재윤 규칙 carryOver: 산 주기와 상관없이 지금 주기 생활비에서 뺀다.
   // autoReceived: 같은 가게 환불이 구매일 뒤에 처리됐으면(어느 주기든, 이번 주기 마감까지) 그만큼 덜 뺀다 — 두 번 빼지 않게
   const awaiting = Array.isArray(rule.awaitingRefunds)
@@ -79,7 +92,7 @@ function compute(rule, txs, today, conn = 'ok', at = new Date(), opts = {}) {
       .filter(w => w.name && w.amount > 0)
       .map(w => {
         const got = txs.filter(t => !t.pending && t.amount < 0 && t.date <= end && (!w.from || t.date >= w.from) && has(t, [w.name])).reduce((s, t) => s - t.amount, 0);
-        return { ...w, left: Math.max(0, w.amount - got), monthly: Boolean(monthly.find(m => has({ name: w.name, merchant: '' }, [m]) || has({ name: m, merchant: '' }, [w.name]))) };
+        return { ...w, left: Math.max(0, w.amount - got), monthly: Boolean(monthly.find(m => has({ name: w.name, merchant: '' }, m.match) || m.match.some(x => has({ name: x, merchant: '' }, [w.name])))) };
       })
     : null;
   // excluded: 이 계산에서 뺀 줄(주기 첫날 줄을 뺀 계산). 산 줄이 거기 들었으면 그 환불도 이 계산에서는 안 뺀다(두 번 빠지지 않게)
@@ -154,9 +167,9 @@ function splitView(d, txs, monthly, cycle, prevStart) {
   const plusMonth = day => { const [y, m, dd] = day.split('-').map(Number); const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return ymd(y, m + 1, Math.min(dd, last)); };
   const days = (a, b) => Math.round((Date.parse(a) - Date.parse(b)) / 864e5);
   const upcoming = [];
-  for (const m of monthly) {
+  for (const { name: m, match } of monthly) {
     if (counted.some(l => l.m === m && l.amount > 0)) continue; // 이번 주기에 이미 찍힘
-    const past = txs.filter(t => !t.pending && t.amount > 0 && t.date < cycle.start && t.date >= addDaysUTC(cycle.start, -100) && has(t, [m]));
+    const past = txs.filter(t => !t.pending && t.amount > 0 && t.date < cycle.start && t.date >= addDaysUTC(cycle.start, -100) && has(t, match));
     const prev = past.filter(t => t.date >= prevStart);
     if (!prev.length) continue; // 지난 주기에 없던 가게는 어림하지 않는다
     const lastDate = prev.map(t => t.date).sort().at(-1);
@@ -176,16 +189,26 @@ function addDaysUTC(day, n) { const t = new Date(Date.parse(day) + n * 864e5); r
 // 이 PC 의 은행 자료에서 Bilt 카드 계좌만 골라 계산하고 bilt-auto.json 에 쓴다. 규칙·카드가 없으면 아무것도 안 함
 function refresh(dataDir, store, today) {
   let cfg, rule;
-  try { cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-config.json'), 'utf8')); rule = JSON.parse(fs.readFileSync(cfg.ruleFile, 'utf8')); } catch { return null; }
+  try { cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-config.json'), 'utf8')); } catch { return null; } // 설정 없음 = Bilt 안 씀
   const ids = Object.entries(store.accounts || {}).filter(([, a]) => a.type === 'credit' && /bilt|cardless/i.test(`${a.institution} ${a.name}`)).map(([id]) => id);
   if (!ids.length) return null;
+  const put = (n, v) => { const f = path.join(dataDir, n); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
+  const failed = why => {
+    const at = new Date(), c = (() => { try { return cycleOf(rule || { cycle: { startDay: 7, endDay: 6 } }, today); } catch { return { start: '', end: '' }; } })();
+    const out = { cycleStart: c.start, cycleEnd: c.end, checkedAt: `${today}T${pad(at.getHours())}:${pad(at.getMinutes())}`, conn: 'ok', living: 'unknown', housing: 'unknown', error: why };
+    put('bilt-auto.json', out); put('bilt-detail.json', { cycleStart: c.start, cycleEnd: c.end, checkedAt: out.checkedAt, error: why });
+    return out;
+  };
+  try { rule = JSON.parse(fs.readFileSync(cfg.ruleFile, 'utf8')); if (!rule?.cycle) throw new RuleShapeError('cycle'); } catch { return failed('rule'); }
   const items = (store.items || []).filter(i => ids.some(id => store.accounts[id].itemId === i.itemId));
   const old = !store.syncedAt || Date.parse(today) - Date.parse(store.syncedAt.slice(0, 10)) > 3 * 864e5;
   const conn = items.some(i => i.needsRelink) ? 'broken' : old ? 'stale' : 'ok';
   const all = Object.values(store.tx || {});
   let view = {};
   try { view = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-view.json'), 'utf8')); } catch { /* 설정 없음 */ }
-  const { detail, ...out } = compute(rule, all.filter(t => ids.includes(t.accountId)), today, conn, new Date(), { monthlyMerchants: view.monthlyMerchants });
+  let computed;
+  try { computed = compute(rule, all.filter(t => ids.includes(t.accountId)), today, conn, new Date(), { monthlyMerchants: view.monthlyMerchants }); } catch { return failed('rule'); }
+  const { detail, ...out } = computed;
   // 카드값: 통장에서 나간 Bilt 카드값(+)과 Bilt 쪽 납부 줄(−, 처리 중 포함) — 최근 45일, 새것부터
   const since = new Date(Date.parse(today) - 45 * 864e5).toISOString().slice(0, 10);
   const housingAmounts = [...housingLines(all.filter(t => ids.includes(t.accountId)), Object.fromEntries((rule.classifyInThisOrder || []).map(k => [k.kind, k]))).charge]
@@ -198,7 +221,6 @@ function refresh(dataDir, store, today) {
     // 통장에서 나간 'BILT CARD' 중 집 대출 줄과 같은 금액은 집 대출(카드값 아님, 지안 12-30)
     .map(p => ({ ...p, housing: p.side === 'bank' && housingAmounts.some(h => Math.abs(h - p.amount) < 0.005) }))
     .sort((a, b) => b.date.localeCompare(a.date));
-  const put = (n, v) => { const f = path.join(dataDir, n); fs.writeFileSync(f + '.tmp', JSON.stringify(v)); fs.renameSync(f + '.tmp', f); };
   put('bilt-auto.json', out); // 상태 값만
   put('bilt-detail.json', { cycleStart: out.cycleStart, cycleEnd: out.cycleEnd, checkedAt: out.checkedAt, ...(detail || {}), payments }); // 금액 — 대표 댁 화면 전용
   return out;

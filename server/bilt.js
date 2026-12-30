@@ -66,6 +66,7 @@ function judgeAuto(s, today, a) {
     autopay: j && isDate(j.autopayDate) ? j.autopayDate : null };
   // 집 대출이 거래로 안 보이면(unknown) 그 칸만 재윤 값
   if (v.housing === 'unknown' && j && j.cycleEnd === a.cycleEnd && ['posted', 'waiting'].includes(j.housing)) Object.assign(v, { housing: j.housing, housingFrom: 'jaeyun' });
+  if (a.error) return { ...v, recheck: true, reason: '재윤 규칙 파일을 읽지 못했어요 — 재윤 확인이 필요해요' };
   if (a.conn === 'broken') return { ...v, recheck: true, reason: 'Bilt 연결이 끊겼어요 — 다시 연결이 필요해요' };
   if (a.conn === 'stale' || !isDate(v.checked) || daysBetween(v.checked, today) > NEAR_STALE_DAYS) return { ...v, recheck: true, reason: '자동 확인이 이틀 넘게 없어요' };
   if (v.daysLeft < 0) return { ...v, recheck: true, reason: '이 주기는 끝났어요 — 새 주기 확인이 아직이에요' };

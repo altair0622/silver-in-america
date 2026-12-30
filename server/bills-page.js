@@ -35,7 +35,7 @@ li b { display:block; font-size:1.15rem; } li .co { display:block; font-weight:6
 .bilt details { margin-top:12px; } .bilt summary { font-size:1.1rem; font-weight:700; cursor:pointer; padding:8px 0; }
 .bilt h3 { display:flex; justify-content:space-between; font-size:1.05rem; margin:12px 0 4px; }
 ul.bl { list-style:none; padding:0; margin:0; } ul.bl li { display:flex; justify-content:space-between; gap:10px; padding:6px 0 6px 12px; border-top:1px solid var(--muted); }
-ul.bl li small { color:var(--muted); display:block; } ul.bl li.soon { color:var(--muted); } ul.bl .n, .bilt h3 .n { white-space:nowrap; }
+ul.bl li small { color:var(--muted); display:block; } .bilt .dim { color:var(--muted); } ul.bl li.soon { color:var(--muted); } ul.bl .n, .bilt h3 .n { white-space:nowrap; }
 .bilt { border:2px solid var(--accent); border-radius:14px; padding:16px; margin:0 0 20px; background:var(--surface); } .bilt .big { font-size:1.15rem; } .bilt ul { margin:8px 0; }
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
@@ -196,7 +196,20 @@ const BL = { ok: ['paid', '✓ 됨'], tight: ['pick', '아슬'], short: ['missed
 const BH = { posted: ['paid', '✓ 찍힘'], waiting: ['wait', '아직'], unknown: ['wait', '모름'] };
 const dl = d => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일`;
 const usd = n => `$${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const KIND_KO = { fee: '수수료·이자', excluded: '포인트 안 되는 지출', review: '애매함(PayPal 등)', odd: '확인 필요한 줄', pending: '처리 중' };
+// 생활비에 안 들어가는 줄을 우리말로(대표 12-30). 납부는 − 대신 '냈음'
+const isLateFee = l => /LATE/i.test(l.name || '') && !/REVERSAL|REFUND|CREDIT/i.test(l.name || '') && l.amount > 0;
+const isLateBack = l => /LATE/i.test(l.name || '') && (/REVERSAL|REFUND|CREDIT/i.test(l.name || '') || l.amount < 0);
+function outName(l) {
+  const n = String(l.name || ''), abs = usd(Math.abs(l.amount));
+  if (l.kind === 'payment' || (l.kind === 'pending' && l.amount < 0)) return { name: /AUTOPAY/i.test(n) ? '카드값 자동 납부' : '카드값 납부', note: l.kind === 'pending' ? '처리 중' : '✓ 냄', amt: `${abs} 냈음` };
+  if (/INTEREST/i.test(n)) return l.amount < 0 ? { name: '이자 돌려받음', note: '', amt: abs } : { name: '이자', note: '카드값에 더해짐', amt: abs };
+  if (isLateBack(l)) return { name: '연체료 취소', note: '돌려받음', amt: abs };
+  if (isLateFee(l)) return { name: '연체료', note: '카드값에 더해짐', amt: abs };
+  if (l.kind === 'fee') return { name: l.amount < 0 ? '수수료 돌려받음' : '수수료', note: l.amount < 0 ? '' : '카드값에 더해짐', amt: abs };
+  if (l.kind === 'excluded') return { name: n, note: '포인트·생활비 안 되는 지출', amt: abs };
+  if (l.kind === 'review') return { name: n, note: '애매함 — 재윤 확인', amt: abs };
+  return { name: n, note: '확인이 필요한 줄', amt: abs };
+}
 
 // 금액 화면(대표 12-30 "막대, 누르면 목록"): 대표 댁에서만, server/.data/bilt-view.json money 가 켜졌을 때만. d = bilt-detail.json
 function biltMoneyHtml(v, d) {
@@ -260,8 +273,18 @@ function biltMoneyHtml(v, d) {
   list += `<h3>내가 따로 쓴 돈 <span class="n">${usd(w.safeO)}</span></h3><ul class="bl">`
     + counted.filter(l => !l.m).map(lineOf).join('')
     + carried.filter(([x]) => !x.monthly).map(([x, left]) => li(x.name, '지난 주기에 산 것 · 환불 기다림', `−${usd(left)}`, 'soon')).join('') + '</ul>';
-  const rest = d.lines.filter(l => KIND_KO[l.kind]).sort((x, y) => x.date.localeCompare(y.date));
-  if (rest.length) list += '<h3>아직 안 센 것</h3><ul class="bl">' + rest.map(l => li(l.name, `${dl(l.date)} · ${KIND_KO[l.kind]}`, money(l.amount))).join('') + '</ul>';
+  // 맨 아래 두 묶음(대표 12-30 "아직 안 센 것이 무슨 뜻인지 모르겠다"): 처리 중인 물건값 / 끝까지 생활비에 안 들어가는 줄(이자·수수료·카드값 납부 등)
+  const byDate = (x, y) => x.date.localeCompare(y.date);
+  const waiting = d.lines.filter(l => l.kind === 'pending' && l.amount > 0).sort(byDate);
+  const never = d.lines.filter(l => ['fee', 'payment', 'excluded', 'review', 'odd'].includes(l.kind) || (l.kind === 'pending' && l.amount < 0)).sort(byDate);
+  if (waiting.length) list += '<h3 class="dim">처리 중이라 아직 안 센 것</h3><ul class="bl dim">' + waiting.map(l => li(l.name, `${dl(l.date)} · 처리 중`, usd(l.amount))).join('') + '</ul>';
+  if (never.length) {
+    const lateLeft = never.filter(l => isLateFee(l) && !never.some(r => isLateBack(r) && Math.abs(r.amount + l.amount) < 0.005));
+    list += '<h3 class="dim">생활비에 안 들어가는 것</h3><ul class="bl dim">' + never.map(l => { const k = outName(l); return li(k.name, `${dl(l.date)}${k.note ? ` · ${k.note}` : ''}`, k.amt); }).join('') + '</ul>';
+    // 할 일이 없을 때만: 연결이 끊겼거나, 취소 안 된 연체료가 있거나, 확인할 줄이 있으면 쓰지 않는다
+    if (lateLeft.length) list += '<p class="bad">연체료가 취소되지 않았어요 — 확인이 필요해요</p>';
+    else if (v.source === 'auto' && !v.recheck && !never.some(l => l.kind === 'odd' || l.kind === 'review')) list += '<p class="muted">하실 일 없음</p>';
+  }
   h += `<details><summary>가게마다 보기</summary>${list}</details>`;
   return h;
 }

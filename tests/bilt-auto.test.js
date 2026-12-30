@@ -199,7 +199,7 @@ test('막대 화면: 네 칸 합 = 25% 기준(더 쓸 돈이 있을 때), 결론
   // 카드값 최근 두 번
   assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00<\/b><\/div><div><span><\/span><b class="ok">✓ 12월 3일 \$200\.00/);
   assert.match(h, /아직 · 지난번 \$1,000\.00로 계산/); assert.match(h, /카드값<\/span><b class="ok">✓ 12월 28일 \$50\.00/);
-  assert.match(h, /<details><summary>가게마다 보기<\/summary>[\s\S]*GYMCO <small>12월 20일 예정[\s\S]*INSURECO <small>1월 5일 예정 · 마감에 걸릴 수 있음[\s\S]*아직 안 센 것[\s\S]*CAFE/);
+  assert.match(h, /<details><summary>가게마다 보기<\/summary>[\s\S]*GYMCO <small>12월 20일 예정[\s\S]*INSURECO <small>1월 5일 예정 · 마감에 걸릴 수 있음[\s\S]*처리 중이라 아직 안 센 것[\s\S]*CAFE/);
   assert.doesNotMatch(render(st, { home: 'dad' }, v), /Bilt 카드/);
   // 다시 확인 필요면 결론 숨김
   assert.doesNotMatch(render(st, { home: 'me' }, { ...v, recheck: true, reason: 'x' }), /더 쓰면 안정권|✓ 안정권/);
@@ -237,4 +237,51 @@ test("매달 가게 목록은 ['이름'] · [{ name }] · { items: [{ name }] } 
     const r = A.compute({ ...rule, livingStatus: {}, monthlyMerchants: m }, txs, '2026-12-30');
     assert.equal(r.detail.view.paidM, 120);
   }
+});
+
+test('매달 가게 alsoMatch(다른 이름으로 찍히는 같은 가게)도 같은 가게로 센다', () => {
+  const txs = [...lastHousing, t('2026-12-10', 'AICO', 20), t('2026-12-11', 'AI CHAT SUBSCRIPTION', 25), t('2026-12-12', 'GROCER', 40)];
+  const r = A.compute({ ...rule, livingStatus: {}, monthlyMerchants: { use: 'x', items: [{ name: 'AICO', what: '구독', alsoMatch: ['AI CHAT'] }] } }, txs, '2026-12-30');
+  assert.equal(r.detail.view.paidM, 45);
+  assert.deepEqual(r.detail.lines.filter(l => l.m).map(l => l.m), ['AICO', 'AICO']);
+});
+
+test('규칙 파일을 못 읽거나 모양이 틀려도 멈추지 않고 바로 다시 확인 필요', () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bauto-'));
+  fs.writeFileSync(path.join(dir, 'bilt-config.json'), JSON.stringify({ ruleFile: path.join(dir, 'rule.json') }));
+  const store = { syncedAt: '2026-12-30T08:00:00Z', items: [{ itemId: 'i1' }], accounts: { cc: { itemId: 'i1', institution: 'Bilt Rewards', type: 'credit' } },
+    tx: Object.fromEntries([...lastHousing, t('2026-12-11', 'PHONECO', 300)].map(x => [x.id, x])) };
+  for (const bad of ['{ 깨진 json', JSON.stringify({ ...rule, monthlyMerchants: { items: 'PHONECO' } }), JSON.stringify({ ...rule, monthlyMerchants: 'PHONECO' })]) {
+    fs.writeFileSync(path.join(dir, 'rule.json'), bad);
+    const r = A.refresh(dir, store, '2026-12-30');
+    assert.deepEqual([r.living, r.housing, r.error], ['unknown', 'unknown', 'rule']);
+    const v = B.judge({ missing: true }, '2026-12-30', B.readAuto(dir));
+    assert.deepEqual([v.recheck, /재윤 규칙 파일을 읽지 못했어요/.test(v.reason)], [true, true]);
+    assert.equal(B.readDetail(dir).view, undefined); // 금액 화면 없이 '다시 확인 필요'만
+  }
+  fs.rmSync(dir, { recursive: true });
+});
+
+test('목록 맨 아래: 처리 중 물건값 / 생활비에 안 들어가는 것(우리말, 납부는 냈음), 할 일 없으면 "하실 일 없음"', () => {
+  const { build } = require('../server/phone-status.js');
+  const { render } = require('../server/bills-page.js');
+  const st = { ...build({ homes: [{ id: 'me', name: '우리 집' }], accounts: [], payments: [], bills: [] }, [], '2026-12-30'), bankOk: true, at: '2026-12-30T14:00:00Z' };
+  const lines = [{ date: '2026-12-07', name: 'Interest Charge', amount: 1, kind: 'fee' }, { date: '2026-12-28', name: 'Autopay Payment', amount: -3, kind: 'pending' },
+    { date: '2026-12-29', name: 'CAFE', amount: 4, kind: 'pending' }, { date: '2026-12-10', name: 'GROCER', amount: 300, kind: 'living' }];
+  const view = { paidM: 0, other: 300, safeM: 0, safeO: 300, safeNow: 300, upcoming: [], upCounted: 0, say: 'ok', margin: 50, more: 0 };
+  const detail = { cycleStart: '2026-12-07', cycleEnd: '2027-01-06', living: 300, safe: 300, awaitLeft: 0, awaitMonthly: 0, awaitOther: 0, awaitItems: [], housing: 0, housingDates: [], base: 1000, line: 250, lines, payments: [], view };
+  const v = { ...B.judge(SJ(), '2026-12-30', AU({ checkedAt: '2026-12-30T11:00', living: 'ok' })), detail, money: true }; // 자동이 재윤보다 나중
+  const h = render(st, { home: 'me' }, v);
+  assert.doesNotMatch(h, /아직 안 센 것<\/h3>[\s\S]*Interest/); // 예전 묶음 이름·영어 이름 없음
+  assert.match(h, /처리 중이라 아직 안 센 것<\/h3><ul class="bl dim"><li class=""><span>CAFE <small>12월 29일 · 처리 중/);
+  assert.match(h, /생활비에 안 들어가는 것<\/h3>[\s\S]*이자 <small>12월 7일 · 카드값에 더해짐[\s\S]*카드값 자동 납부 <small>12월 28일 · 처리 중<\/small><\/span><span class="n">\$3\.00 냈음/);
+  assert.match(h, /<p class="muted">하실 일 없음<\/p>/);
+  // 연체료가 취소 안 됐으면 '하실 일 없음' 대신 확인 필요, 취소됐으면 우리말로 둘 다
+  const late = render(st, { home: 'me' }, { ...v, detail: { ...detail, lines: [...lines, { date: '2026-12-08', name: 'LATE PAYMENT FEE', amount: 40, kind: 'fee' }] } });
+  assert.match(late, /연체료가 취소되지 않았어요/); assert.doesNotMatch(late, /하실 일 없음/);
+  const back = render(st, { home: 'me' }, { ...v, detail: { ...detail, lines: [...lines, { date: '2026-12-08', name: 'LATE PAYMENT FEE', amount: 40, kind: 'fee' }, { date: '2026-12-08', name: 'Late Fees Reversal', amount: -40, kind: 'fee' }] } });
+  assert.match(back, /연체료 <small>12월 8일 · 카드값에 더해짐[\s\S]*연체료 취소 <small>12월 8일 · 돌려받음/); assert.match(back, /하실 일 없음/);
+  // 연결이 끊겼으면 '하실 일 없음' 안 씀
+  assert.doesNotMatch(render(st, { home: 'me' }, { ...v, recheck: true, reason: 'x' }), /하실 일 없음/);
 });
