@@ -621,26 +621,75 @@ function amountTableHtml(months) {
     <thead>${head}</thead><tbody>${body}</tbody><tfoot>${foot}</tfoot></table></div>`;
 }
 
-// 앞으로 1년(대표 12-30 "잘 읽히지가 않아. 전부 보기가 먼저 기본으로, 큰돈만이 선택으로"). 폰 페이지와 같은 그림·숫자(logic.js yearPlan·yearRowsHtml).
-// 맨 위 결론(가장 많은 달 · 보통 달보다 얼마) → 매달 나가는 돈 상자(네 색은 여기서만) → 달마다 가로 줄(막대·합계·큰돈 이름과 금액). 고른 모양은 기억한다.
+// 앞으로 1년 막대(대표 12-17 "너무 좋아" → 서연 판정 reviews/silver-in-america/2026-12-17-1년보기-막대.md, 지안 12-17)
+// 기본: 가끔 나가는 큰돈만 세로 막대 + 막대 위에 이름, 매달 나가는 돈은 그림 밖 한 줄.
+// '전부 보기': x축 달 · y축 돈 · 항목별로 쌓는 세로 막대(대표 제안). 고른 모양은 기억한다.
+let yearDetail = []; // 전부 보기: 달마다 묶음별 금액(막대를 누르면 보여 줌)
 function yearBarsHtml() {
-  const plan = L.yearPlan(activeBills(), db.payments, thisMonth());
+  const now = thisMonth();
+  // 계산은 logic.js yearPlan(폰 페이지와 같은 숫자)
+  const plan = L.yearPlan(activeBills(), db.payments, now);
+  const rows = plan.rows;
   const noAmt = new Set(plan.noAmt.map(billName));
   const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
-  const big = db.yearView === 'big';
-  const seg = (k, t) => `<button type="button" data-yview="${k}" aria-pressed="${big === (k === 'big')}">${t}</button>`;
-  // 금액을 하나도 안 적었으면 두 모양이 똑같으니 고르는 단추를 안 보이고 $0 이라고 하지 않는다(태오 12-26, 12-27)
-  const anyAmt = plan.rows.some(r => r.parts.length);
-  let h = '<h2>앞으로 1년</h2>' + (anyAmt ? `<div class="seg" role="group" aria-label="1년 보기 모양">${seg('all', '전부 보기')}${seg('big', '큰돈만')}</div>` : '');
-  if (!anyAmt) return h + '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>';
-  if (noAmt.size) h += `<p class="lead">적어 둔 것만 더해 매달 약 <b>${whole(plan.avg)}</b></p>`;
-  const rows = plan.rows.map(r => ({ ym: r.ym, total: Object.values(r.groups).reduce((t, v) => t + v, 0), groups: r.groups, bigs: r.big.map(x => ({ name: billName(x.b), v: x.v })) }));
-  if (big) {
-    if (!rows.some(r => r.groups.big > 0)) return h + '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>';
-    h += '<p class="hint">가끔 나가는 큰돈이 있는 달만, 날짜 순서로 보여요.</p>';
+  // 12달이 폰 폭에 다 들어가게(대표 12-17 '스크롤 없이'): 달은 숫자만, 해가 바뀌는 1월에만 해를 위에 작게
+  const mLabel = ym => `<small>${ym.endsWith('-01') && ym !== now ? ym.slice(0, 4) : '&nbsp;'}</small>${Number(ym.slice(5))}`;
+  const short = n => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
+  // 막대 위 이름은 첫 낱말만(단어 중간에서 안 끊기게), 세로로 써서 좁은 칸에 들어가게
+  const nm = b => esc(billName(b).split(/\s+/)[0]);
+  const all = db.yearView === 'all';
+  const seg = (k, t) => `<button type="button" data-yview="${k}" aria-pressed="${(db.yearView === 'all') === (k === 'all')}">${t}</button>`;
+  // 금액이 하나도 없으면 두 모양이 똑같으니 고르는 단추를 안 보인다(12-27 다시 보기)
+  let h = '<h2>앞으로 1년</h2>' + (rows.some(r => r.parts.length) ? `<div class="seg" role="group" aria-label="1년 보기 모양">${seg('big', '큰돈만')}${seg('all', '전부 보기')}</div>` : '');
+  const H = 200; // 막대 최대 높이(px)
+  // 금액을 하나도 안 적었으면 $0 이라고 하지 않는다. 일부만 적었으면 적은 것만 더했다고 밝힌다(태오 12-26)
+  const anyAmt = rows.some(r => r.parts.length);
+  const avgLead = (avg, full) => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
+    : noAmt.size ? `<p class="lead">적어 둔 것만 더해 매달 약 <b>${whole(avg)}</b></p>` : `<p class="lead">${full}</p>`;
+
+  if (!all) {
+    const avg = rows.reduce((t, r) => t + r.usual, 0) / rows.length;
+    h += avgLead(avg, `매달 약 <b>${whole(avg)}</b> 나가요 <span class="muted small">(매달 나가는 항목 합계)</span>`);
+    const max = Math.max(1, ...rows.map(r => r.bigSum));
+    if (!rows.some(r => r.bigSum)) h += anyAmt ? '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>' : '';
+    else {
+      h += '<p class="hint">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ychart"><div class="ycols">';
+      for (const r of rows) {
+        h += `<div class="ycol"><div class="ybar-area" style="height:${H + 130}px">`;
+        if (r.bigSum) h += `<span class="ylab"><span class="yname">${r.big.map(x => nm(x.b)).join(' · ')}</span><b>${short(r.bigSum)}</b></span><i class="yb big" style="height:${Math.max(4, Math.round(r.bigSum / max * H))}px"></i>`;
+        h += `</div><span class="ym">${mLabel(r.ym)}</span></div>`;
+      }
+      h += '</div></div>';
+    }
+  } else {
+    // 묶음 넷만, 아래부터 쌓는 순서(대표 12-17 "색 바꾸고 디자인 다시" — 항목별 얇은 조각 대신 묶음 덩어리).
+    // 색은 dataviz 검사(validate_palette) 통과한 한 벌: 파랑·청록·보라 + 가끔 큰돈만 주황.
+    const GROUPS = L.YEAR_GROUPS;
+    const sums = rows.map(r => GROUPS.map(g => r.groups[g.key]));
+    const tots = sums.map(a => a.reduce((t, v) => t + v, 0));
+    const max = Math.max(1, ...tots);
+    const top = tots.indexOf(Math.max(...tots));
+    const avg = plan.avg;
+    const used = GROUPS.filter((_, gi) => sums.some(a => a[gi] > 0));
+    h += avgLead(avg, `매달 약 <b>${whole(avg)}</b> · 가장 많은 달 <b>${Number(rows[top].ym.slice(5))}월</b> ${whole(tots[top])}`);
+    h += '<p class="ylegend">' + used.map(g => `<span class="yg-${g.key}"><i></i>${esc(g.label)}</span>`).join('') + '</p>';
+    const sumWord = noAmt.size ? '적어 둔 것만 더해' : '합계';
+    if (anyAmt) {
+    h += '<div class="ychart"><div class="ycols">';
+    rows.forEach((r, i) => {
+      const segs = GROUPS.map((g, gi) => ({ g, v: sums[i][gi] })).filter(x => x.v > 0);
+      const tip = segs.map(x => `${x.g.label} ${whole(x.v)}`).join(', ');
+      h += `<button type="button" class="ycol" data-ym="${i}" aria-label="${Number(r.ym.slice(5))}월 ${sumWord} ${whole(tots[i])}: ${esc(tip)}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
+      segs.forEach(x => { h += `<i class="yb yg-${x.g.key}" style="height:${Math.max(3, Math.round(x.v / max * H))}px"></i>`; });
+      h += `</span></span><span class="ym">${mLabel(r.ym)}</span></button>`;
+    });
+    h += '</div></div><div id="ydetail" class="ydetail" aria-live="polite">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
+    yearDetail = rows.map((r, i) => `<b>${monthLabel(r.ym)}</b> ${sumWord} ${whole(tots[i])}<br>`
+      + GROUPS.map((g, gi) => sums[i][gi] > 0 ? `<span class="yg-${g.key}"><i></i>${esc(g.label)} ${whole(sums[i][gi])}</span>` : '').join(' ')
+      + (r.big.length ? `<br><span class="muted">큰돈: ${esc(r.big.map(x => billName(x.b)).join(', '))}</span>` : ''));
+    } else yearDetail = [];
   }
-  h += L.yearRowsHtml(rows, big ? 'big' : 'all', esc, { partial: noAmt.size > 0 });
-  h += '<p class="hint">예상 금액은 최근 세 번 나간 금액의 가운데 값이에요(기록이 없으면 적어 둔 금액).</p>';
+  if (anyAmt) h += '<p class="hint">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
   if (noAmt.size) h += `<p class="hint">금액을 안 적어서 막대에 안 넣은 항목: ${esc([...noAmt].join(', '))}</p>`;
   return h;
 }
@@ -684,6 +733,8 @@ function screenHistory() {
   }
   render('지난 기록', html, 'history');
   bindGroupSwitch(screenHistory);
+  const showMonth = btn => { view.querySelectorAll('.ycol[data-ym]').forEach(x => x.classList.toggle('on', x === btn)); const d = document.getElementById('ydetail'); if (d) d.innerHTML = yearDetail[Number(btn.dataset.ym)] || ''; };
+  view.querySelectorAll('.ycol[data-ym]').forEach(btn => { btn.onclick = () => showMonth(btn); btn.onmouseenter = () => showMonth(btn); btn.onfocus = () => showMonth(btn); });
   view.querySelectorAll('[data-yview]').forEach(btn => btn.onclick = () => { db.yearView = btn.dataset.yview; save(); screenHistory(); });
   view.querySelectorAll('[data-span]').forEach(btn => btn.onclick = () => { db.historySpan = Number(btn.dataset.span); save(); screenHistory(); });
 }

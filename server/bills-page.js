@@ -1,5 +1,4 @@
 'use strict';
-const L = require('../app/logic.js');
 /*
  * 폰 결과 페이지(/bills) — phone-status.json(server/phone-status.js 가 만든 것)을 큰 글씨 HTML 한 장으로.
  * 계좌번호·거래 이름은 결과 파일에 처음부터 없다. 금액은 '앞으로 1년'에만(Tailscale 안에서만 열림 — 지안 12-17).
@@ -68,8 +67,7 @@ body { padding-bottom:84px; }
 .amt th:first-child { text-align:left; white-space:normal; min-width:6.5em; position:sticky; left:0; background:var(--bg); z-index:1; } .amt th small { display:block; color:var(--muted); font-weight:400; } .amt td small { display:block; color:var(--muted); font-weight:400; font-size:.75rem; } .amt td small.chk { color:var(--warn); font-weight:700; }
 .amt tr.grp th, .amt tr.grp td { background:var(--surface); text-align:left; padding-top:8px; } .amt tfoot td, .amt tfoot th { font-weight:800; border-top:2px solid var(--muted); }
 .amt .c-none { color:var(--muted); } .amt .c-missed { color:var(--bad); font-weight:700; } .amt .c-wait { color:var(--muted); }
-.ydetail { background:var(--surface); border-radius:10px; padding:10px 12px; margin:12px 0; line-height:1.7; } .ydetail span { white-space:nowrap; margin-right:10px; }
-.y-head { font-size:1.25rem; font-weight:800; margin:14px 0 0; line-height:1.4; } .y-sub { color:var(--muted); margin:2px 0 12px; } .y-box { background:var(--surface); border-radius:12px; padding:12px 14px; margin:10px 0 14px; } .y-boxhead { display:flex; justify-content:space-between; gap:10px; margin:0 0 8px; font-size:1.1rem; } .y-stack { display:flex; gap:2px; height:16px; margin-bottom:8px; } .y-stack i { display:block; border-radius:4px; background:var(--yc); min-width:4px; } .y-leg { display:flex; justify-content:space-between; gap:10px; margin:4px 0; } .y-leg i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:8px; } .y-key { display:flex; gap:6px 16px; flex-wrap:wrap; color:var(--muted); font-size:.9rem; margin:6px 0; } .y-key i { display:inline-block; width:16px; height:10px; border-radius:3px; margin-right:6px; } .y-rows { list-style:none; padding:0; margin:0 0 8px; } .y-rows li { display:grid; grid-template-columns:3.4em minmax(0,1fr) auto; column-gap:10px; align-items:center; padding:10px 0; border-top:1px solid rgba(127,127,127,.28); } .y-m { font-weight:800; font-size:1.1rem; line-height:1.15; } .y-m small { display:block; font-size:.75rem; font-weight:600; color:var(--muted); } .y-bar { display:flex; gap:2px; height:14px; min-width:0; } .y-bar i { display:block; height:100%; border-radius:4px; flex:none; } .y-usual { background:var(--y-usual); } .y-bigbar { background:var(--y-big); } .y-t { font-size:1.1rem; text-align:right; white-space:nowrap; } .y-bigs { grid-column:2 / 4; font-weight:700; margin-top:4px; overflow-wrap:anywhere; } :root { --y-usual:#a9c8f2; } @media (prefers-color-scheme: dark) { :root { --y-usual:#4a6d9c; } }`;
+.ydetail { background:var(--surface); border-radius:10px; padding:10px 12px; margin:12px 0; line-height:1.7; } .ydetail span { white-space:nowrap; margin-right:10px; }`;
 
 function page(title, body) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -82,24 +80,49 @@ const whole = n => `$${Math.round(n).toLocaleString('en-US')}`;
 const short = n => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
 const mLabel = (ym, first) => `<small>${ym.endsWith('-01') && ym !== first ? ym.slice(0, 4) : '&nbsp;'}</small>${Number(ym.slice(5))}`;
 
-// 앞으로 1년 — PC 앱 '지난 기록' 맨 위와 같은 그림(logic.js yearRowsHtml). 전부 보기가 기본·왼쪽, 큰돈만은 선택(대표 12-30 "잘 읽히지가 않아")
-// 달마다 가로 줄: 막대(매달 돈 옅은 파랑 + 큰돈 주황) · 합계 · 큰돈 이름과 금액 — 누르지 않아도 다 읽힌다
-function yearHtml(yr, link, view) {
+// 앞으로 1년 — PC 앱 '지난 기록' 맨 위와 같은 그림(큰돈만 / 전부 보기). 막대를 누르면(링크) 그 달 묶음별 금액
+function yearHtml(yr, link, view, pickM) {
   if (!yr || !yr.rows?.length) return '';
   if (!yr.rows.some(r => Object.values(r.g).some(v => v > 0)) && !yr.noAmt?.length) return '<h2 id="year">앞으로 1년</h2><p class="muted">이 집에는 아직 항목이 없어요. PC 앱에서 넣으면 여기에도 보여요.</p>';
-  const total = r => r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0);
+  const H = 200, rows = yr.rows, first = rows[0].ym;
   // 금액을 하나도 안 적었으면 $0 대신 안내, 일부만이면 적은 것만 더했다고(태오 12-26)
-  const anyAmt = yr.rows.some(r => total(r) > 0);
-  let h = '<h2 id="year">앞으로 1년</h2>' + (anyAmt ? `<div class="seg"><a class="${view === 'big' ? '' : 'on'}" href="${link({ y: null, m: null })}#year">전부 보기</a><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a></div>` : '');
-  if (!anyAmt) return h + '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>';
-  if (yr.noAmt?.length) h += `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)}</p>`;
-  const rows = yr.rows.map(r => ({ ym: r.ym, total: total(r), groups: r.g, bigs: r.bigs || (r.bigNames || []).map(name => ({ name })) }));
+  const anyAmt = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
+  const avgLead = full => !anyAmt ? '<p class="lead">보통 금액을 적으면 한 달에 얼마인지 보여 드려요.</p>'
+    : yr.noAmt?.length ? `<p class="lead">적어 둔 것만 더해 매달 약 ${whole(yr.avg)}</p>` : `<p class="lead">${full}</p>`;
+  const amtAny = rows.some(r => (r.t ?? Object.values(r.g).reduce((t, v) => t + v, 0)) > 0);
+  let h = `<h2 id="year">앞으로 1년</h2>` + (amtAny ? `<div class="seg"><a class="${view === 'big' ? 'on' : ''}" href="${link({ y: 'big', m: null })}#year">큰돈만</a><a class="${view === 'all' ? 'on' : ''}" href="${link({ y: 'all', m: null })}#year">전부 보기</a></div>` : '');
   if (view === 'big') {
-    if (!rows.some(r => r.groups.big > 0)) return h + '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>';
-    h += '<p class="muted">가끔 나가는 큰돈이 있는 달만, 날짜 순서로 보여요.</p>';
+    h += avgLead(`매달 약 ${whole(yr.avg)} 나가요 <span class="muted" style="font-size:.85rem">(매달 나가는 항목 합계)</span>`);
+    const max = Math.max(1, ...rows.map(r => r.g.big));
+    if (!rows.some(r => r.g.big)) return h + (anyAmt ? '<p class="muted">앞으로 1년 동안 가끔 나가는 큰돈이 없어요.</p>' : '');
+    h += '<p class="muted">그 밖에 가끔 나가는 큰돈이 나가는 달이에요.</p><div class="ycols">';
+    for (const r of rows) {
+      h += `<div class="ycol"><div class="ybar-area" style="height:${H + 130}px">`;
+      if (r.g.big) h += `<span class="ylab"><span class="yname">${r.bigNames.map(n => esc(String(n).split(/\s+/)[0])).join(' · ')}</span><b>${short(r.g.big)}</b></span><i class="yb yg-big" style="height:${Math.max(4, Math.round(r.g.big / max * H))}px"></i>`;
+      h += `</div><span class="ym">${mLabel(r.ym, first)}</span></div>`;
+    }
+    h += '</div>';
+  } else {
+    const tots = rows.map(r => r.t ?? GROUPS.reduce((t, [k]) => t + (r.g[k] || 0), 0)); // 합계는 반올림 전 값으로(PC 앱과 같은 숫자)
+    const max = Math.max(1, ...tots), top = tots.indexOf(Math.max(...tots));
+    const used = GROUPS.filter(([k]) => rows.some(r => r.g[k] > 0));
+    h += avgLead(`매달 약 ${whole(yr.avg)} · 가장 많은 달 ${Number(rows[top].ym.slice(5))}월 ${whole(tots[top])}`);
+    if (!anyAmt) return h; // 금액이 하나도 없으면 빈 막대·'합계 $0'을 그리지 않는다(지안 12-26)
+    const sumWord = yr.noAmt?.length ? '적어 둔 것만 더해' : '합계';
+    h += '<p class="ylegend">' + used.map(([k, t]) => `<span class="yg-${k}"><i></i>${t}</span>`).join('') + '</p><div class="ycols">';
+    rows.forEach((r, i) => {
+      h += `<a class="ycol${pickM === i ? ' on' : ''}" href="${link({ y: 'all', m: i })}#year" aria-label="${Number(r.ym.slice(5))}월 ${sumWord} ${whole(tots[i])}"><span class="ybar-area" style="height:${H}px"><span class="ystack">`;
+      for (const [k] of GROUPS) if (r.g[k] > 0) h += `<i class="yb yg-${k}" style="height:${Math.max(3, Math.round(r.g[k] / max * H))}px"></i>`;
+      h += `</span></span><span class="ym">${mLabel(r.ym, first)}</span></a>`;
+    });
+    h += '</div>';
+    const r = rows[pickM];
+    h += r ? `<div class="ydetail"><b>${r.ym.slice(0, 4)}년 ${Number(r.ym.slice(5))}월</b> ${sumWord} ${whole(tots[pickM])}<br>`
+      + GROUPS.filter(([k]) => r.g[k] > 0).map(([k, t]) => `<span class="yg-${k}"><i></i>${t} ${whole(r.g[k])}</span>`).join(' ')
+      + (r.bigNames.length ? `<br><span class="muted">큰돈: ${esc(r.bigNames.join(', '))}</span>` : '') + '</div>'
+      : '<div class="ydetail muted">막대를 누르면 그 달 금액이 묶음별로 보여요.</div>';
   }
-  h += L.yearRowsHtml(rows, view, esc, { partial: Boolean(yr.noAmt?.length) });
-  h += '<p class="muted" style="font-size:.9rem;margin-top:8px">예상 금액은 최근 세 번 나간 금액의 가운데 값이에요(기록이 없으면 적어 둔 금액).</p>';
+  h += '<p class="muted" style="font-size:.9rem;margin-top:8px">막대 아래 숫자는 달이에요. 최근 세 번 나간 금액의 가운데 값으로 셈한 예상이에요(기록이 없으면 적어 둔 금액).</p>';
   if (yr.noAmt?.length) h += `<p class="muted" style="font-size:.9rem">금액을 안 적어서 막대에 안 넣은 항목: ${esc(yr.noAmt.join(', '))}</p>`;
   return h;
 }
@@ -116,7 +139,7 @@ function render(st, q, bilt) {
   // 우리 집 / 아버님 댁 고르기(대표 12-17 — PC 앱 맨 위와 같은 것). 옛 결과 파일(homes 없음)은 전부 한 번에
   const homes = Array.isArray(st.homes) ? st.homes : [];
   const home = homes.find(x => x.id === get('home'))?.id || homes[0]?.id || null;
-  const view = get('y') === 'big' ? 'big' : 'all'; // 주소에 y 가 없으면 전부 보기(대표 12-30)
+  const view = get('y') === 'all' ? 'all' : 'big';
   const pickM = /^([0-9]|1[01])$/.test(get('m') || '') ? Number(get('m')) : null;
   // 아래 탭 셋(대표 12-17 "PC 앱 아래 탭 3개, 폰에서도") — 이번 달 / 지난 기록 / 설정(보기만)
   const tab = ['history', 'list'].includes(get('tab')) ? get('tab') : 'now';

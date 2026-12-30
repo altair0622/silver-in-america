@@ -267,27 +267,3 @@ details.more summary { cursor: pointer; padding: 12px 0; font-weight: 700; min-h
 
 /* '○ 확인해 주세요'는 길어서 글 아래 줄로(태오 12-26) */
 .bill .who .badge.below { display: inline-block; margin-top: 6px; font-size: .9rem; color: var(--wait); }
-
-/* 앞으로 1년 가로 줄(12-30, 폰 페이지와 같은 모양) */
-.y-head { font-size:1.25rem; font-weight:800; margin:14px 0 0; line-height:1.4; }
-.y-sub { color:var(--muted); margin:2px 0 12px; }
-.y-box { background:var(--surface); border-radius:12px; padding:12px 14px; margin:10px 0 14px; }
-.y-boxhead { display:flex; justify-content:space-between; gap:10px; margin:0 0 8px; font-size:1.1rem; }
-.y-stack { display:flex; gap:2px; height:16px; margin-bottom:8px; }
-.y-stack i { display:block; border-radius:4px; background:var(--yc); min-width:4px; }
-.y-leg { display:flex; justify-content:space-between; gap:10px; margin:4px 0; }
-.y-leg i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:8px; }
-.y-key { display:flex; gap:6px 16px; flex-wrap:wrap; color:var(--muted); font-size:.9rem; margin:6px 0; }
-.y-key i { display:inline-block; width:16px; height:10px; border-radius:3px; margin-right:6px; }
-.y-rows { list-style:none; padding:0; margin:0 0 8px; }
-.y-rows li { display:grid; grid-template-columns:3.4em minmax(0,1fr) auto; column-gap:10px; align-items:center; padding:10px 0; border-top:1px solid rgba(127,127,127,.28); }
-.y-m { font-weight:800; font-size:1.1rem; line-height:1.15; }
-.y-m small { display:block; font-size:.75rem; font-weight:600; color:var(--muted); }
-.y-bar { display:flex; gap:2px; height:14px; min-width:0; }
-.y-bar i { display:block; height:100%; border-radius:4px; flex:none; }
-.y-usual { background:var(--y-usual); }
-.y-bigbar { background:var(--y-big); }
-.y-t { font-size:1.1rem; text-align:right; white-space:nowrap; }
-.y-bigs { grid-column:2 / 4; font-weight:700; margin-top:4px; overflow-wrap:anywhere; }
-:root { --y-usual:#a9c8f2; } @media (prefers-color-scheme: dark) {
-:root { --y-usual:#4a6d9c; } }
