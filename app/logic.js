@@ -144,7 +144,9 @@
     const wide = bill.every ? Math.floor(bill.every / 2) - 1 : 7;
     const from = addDays(due, -wide), to = addDays(due, bill.every ? Math.max(graceDays, wide) : graceDays + 7);
     // 은행 자료로 만든 항목은 Plaid 분류(category)도 같아야 한다 — 같은 은행 이름의 '내 계좌 이체'가 모기지로 잡히지 않게
-    return txs.filter(t => t.amount > 0 && t.date >= from && t.date <= to && !(last4 && t.mask && last4 !== t.mask)
+    // 신용카드 거래(credit)는 '카드'로 내는 항목에만 쓴다 — 카드 쪽 'BILT …' 줄이 통장에서 내는 카드값 항목으로 잡히지 않게.
+    // 카드 대기 중 거래는 금액·이름이 바뀌거나 사라지기도 해서 쓰지 않는다. 카드 결제(카드값 납부)·환불은 음수라 원래 빠진다(12-30 Bilt)
+    return txs.filter(t => t.amount > 0 && !(t.credit && (bill.method !== 'card' || t.pending)) && t.date >= from && t.date <= to && !(last4 && t.mask && last4 !== t.mask)
       && !(bill.category && t.category && bill.category !== t.category));
   }
 

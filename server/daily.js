@@ -38,9 +38,22 @@ async function runDaily(d) {
   };
 
   // 한 거래는 한 번만 본다. 첫 실행은 지금까지의 거래를 모두 '본 것'으로만 해 둔다(기준점).
-  const txs = d.transactions().filter(t => !t.pending);
+  // 신용카드 거래는 '평소와 다른 출금'으로 보지 않는다 — 가게가 매번 달라 새로 이으면 알림이 쏟아진다(12-30 Bilt). 통장 출금만
+  const txs = d.transactions().filter(t => !t.pending && !t.credit);
+  // 새로 이은 통장은 첫날 기준점만(지금까지 거래를 '본 것'으로) — 은행을 새로 이을 때 알림이 쏟아지지 않게
+  if (state.checked) {
+    const seenIds = new Set(state.checked);
+    state.accountsSeen ??= [...new Set(txs.filter(t => seenIds.has(t.id)).map(t => t.accountId))];
+    const fresh = [...new Set(txs.map(t => t.accountId))].filter(a => !state.accountsSeen.includes(a));
+    if (fresh.length) {
+      state.checked = [...state.checked, ...txs.filter(t => fresh.includes(t.accountId)).map(t => t.id)];
+      state.accountsSeen = [...state.accountsSeen, ...fresh];
+      d.log(`새 통장 ${fresh.length}곳 — 기준점만 잡음`);
+    }
+  }
   if (!state.checked) {
     state.checked = txs.map(t => t.id);
+    state.accountsSeen = [...new Set(txs.map(t => t.accountId))];
     d.log(`첫 실행 — 기준점만 잡음(거래 ${txs.length}건)`);
     d.save(state);
   } else {
@@ -106,7 +119,7 @@ async function main() {
     };
     const r = await runDaily({
       state: read(), today: status.date, sync, bankUpdates: bank.lastUpdates,
-      transactions: () => Object.values(bank.readStore().tx),
+      transactions: () => { const s = bank.readStore(); return Object.values(s.tx).map(t => (s.accounts[t.accountId]?.type === 'credit' ? { ...t, credit: true } : t)); },
       accountHomes: () => { try { return A.accountHomes(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
       phones: () => phone.readStore().subs.length,
       bilt: () => { const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },

@@ -94,7 +94,7 @@ async function syncAll() {
     let more = true;
     while (more) {
       const r = await plaid('/transactions/sync', { access_token, cursor: item.cursor || undefined, count: 500 });
-      for (const a of r.accounts || []) s.accounts[a.account_id] = { name: a.name, mask: a.mask, itemId: item.itemId, institution: item.institution };
+      for (const a of r.accounts || []) s.accounts[a.account_id] = { name: a.name, mask: a.mask, itemId: item.itemId, institution: item.institution, type: a.type || '' }; // type: credit = 신용카드(12-30 Bilt)
       for (const t of [...r.added, ...r.modified]) {
         if (!s.tx[t.transaction_id]) added++;
         // 화면에 필요한 것만 남긴다 — 앱 샘플과 같은 변환(app/logic.js)
@@ -135,7 +135,7 @@ function listTransactions(from, to) {
   const s = readStore();
   return Object.values(s.tx)
     .filter(t => t.date >= from && t.date <= to)
-    .map(t => ({ ...t, mask: s.accounts[t.accountId]?.mask || '', accountName: s.accounts[t.accountId]?.name || '' }))
+    .map(t => ({ ...t, mask: s.accounts[t.accountId]?.mask || '', accountName: s.accounts[t.accountId]?.name || '', ...(s.accounts[t.accountId]?.type === 'credit' ? { credit: true } : {}) }))
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
