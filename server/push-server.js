@@ -70,6 +70,8 @@ function createServer() {
       if (req.method === 'GET' && where === '/bills') {
         let st = null;
         try { st = JSON.parse(fs.readFileSync(PHONE_STATUS, 'utf8')); } catch { /* 아직 없음 */ }
+        // 재윤 규칙 파일 등이 바뀌었으면 이미 받은 거래로 다시 계산(은행에서 새로 받지 않음, 12-30 지안)
+        try { require('./bilt-auto.js').refreshIfChanged(DATA, process.env.BANK_STORE || path.join(DATA, 'store-production.json'), new Date().toLocaleDateString('sv')); } catch { /* 계산 실패 — 지난 결과로 판정 */ }
         const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv'), Bilt.readAuto(DATA)); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
         // 금액 화면은 server/.data/bilt-view.json 의 money 가 켜졌을 때만(기본 꺼짐, 12-30 대표가 시안 보고 고름). 꺼져 있으면 금액 없는 칸
         if (bilt) { bilt.detail = Bilt.readDetail(DATA); bilt.money = Bilt.readView(DATA).money === true; }

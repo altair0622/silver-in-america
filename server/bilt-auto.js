@@ -274,4 +274,21 @@ function refresh(dataDir, store, today) {
   return out;
 }
 
-module.exports = { compute, refresh, cycleOf, nextHousing, nextCardPay, businessDay, tierList };
+// 재윤 규칙 파일·화면 설정·은행 자료 파일이 지난 계산보다 새것이거나 날이 바뀌었으면 이미 받은 거래로 다시 계산(은행에서 새로 받지 않음).
+// 화면을 열 때마다 불러도 바뀐 게 없으면 파일 시각만 보고 끝난다
+function refreshIfChanged(dataDir, storeFile, today) {
+  let cfg;
+  try { cfg = JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-config.json'), 'utf8')); } catch { return null; }
+  const at = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
+  const det = path.join(dataDir, 'bilt-detail.json');
+  let day = '';
+  try { day = String(JSON.parse(fs.readFileSync(det, 'utf8')).checkedAt || '').slice(0, 10); } catch { /* 아직 없음 */ }
+  const done = at(det);
+  const changed = [cfg.ruleFile, path.join(dataDir, 'bilt-config.json'), path.join(dataDir, 'bilt-view.json'), storeFile].some(f => f && at(f) > done);
+  if (!changed && day === today) return null;
+  let store;
+  try { store = JSON.parse(fs.readFileSync(storeFile, 'utf8')); } catch { return null; }
+  return refresh(dataDir, store, today);
+}
+
+module.exports = { refreshIfChanged, compute, refresh, cycleOf, nextHousing, nextCardPay, businessDay, tierList };

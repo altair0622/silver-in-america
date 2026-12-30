@@ -361,3 +361,26 @@ test('계단 화면: 경계 24.99·25·49.99·50·100%, 집 대출 아직이면 
   assert.doesNotMatch(page(1000, { recheck: true, reason: 'x' }), /계단/);
   assert.doesNotMatch(page(1000).replace(/계단 모두 보기/, ''), /쓰세요|써 보세요/); // 권하는 말 없음
 });
+
+test('규칙 파일이 바뀌면 화면을 열 때 이미 받은 거래로 다시 계산, 안 바뀌었으면 안 함', () => {
+  const fs = require('fs'), os = require('os'), path = require('path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bauto-'));
+  const R = { ...rule, awaitingRefunds: [{ merchant: 'SHOEMART', amount: 100, purchasedOn: '2026-12-12', status: 'waiting' }] };
+  fs.writeFileSync(path.join(dir, 'rule.json'), JSON.stringify(R));
+  fs.writeFileSync(path.join(dir, 'bilt-config.json'), JSON.stringify({ ruleFile: path.join(dir, 'rule.json') }));
+  const storeFile = path.join(dir, 'store.json');
+  fs.writeFileSync(storeFile, JSON.stringify({ syncedAt: '2026-12-30T08:00:00Z', items: [{ itemId: 'i1' }], accounts: { cc: { itemId: 'i1', institution: 'Bilt Rewards', type: 'credit' } },
+    tx: Object.fromEntries([...lastHousing, t('2026-12-12', 'SHOEMART', 100), t('2026-12-13', 'GROCER', 300)].map(x => [x.id, x])) }));
+  const old = Date.now() / 1000 - 600;
+  for (const f of ['rule.json', 'bilt-config.json', 'store.json']) fs.utimesSync(path.join(dir, f), old, old);
+  assert.ok(A.refreshIfChanged(dir, storeFile, '2026-12-30'));                 // 처음: 계산
+  assert.equal(B.readDetail(dir).awaitLeft, 100);
+  assert.equal(A.refreshIfChanged(dir, storeFile, '2026-12-30'), null);        // 바뀐 것 없음: 안 함
+  fs.writeFileSync(path.join(dir, 'rule.json'), JSON.stringify({ ...R, awaitingRefunds: [{ ...R.awaitingRefunds[0], status: 'none' }] }));
+  fs.utimesSync(path.join(dir, 'rule.json'), Date.now() / 1000 + 5, Date.now() / 1000 + 5);
+  assert.ok(A.refreshIfChanged(dir, storeFile, '2026-12-30'));                 // 규칙 바뀜: 다시 계산
+  assert.equal(B.readDetail(dir).awaitLeft, 0);
+  assert.equal(B.readDetail(dir).safe, B.readDetail(dir).living);
+  assert.ok(A.refreshIfChanged(dir, storeFile, '2026-12-31'));                 // 날이 바뀜: 다시 계산
+  fs.rmSync(dir, { recursive: true });
+});

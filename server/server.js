@@ -267,7 +267,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 // server/daily.js(하루 한 번 확인)가 같은 함수를 쓴다
-module.exports = { isCard, syncAll, lastUpdates, readStore, refreshPhoneStatus, env: PLAID_ENV };
+module.exports = { isCard, syncAll, lastUpdates, readStore, refreshPhoneStatus, env: PLAID_ENV, storeFile: STORE };
 
 // 이 PC 안에서만 열리게 127.0.0.1 에만 묶는다
 if (require.main === module) server.listen(PORT, '127.0.0.1', () => {
