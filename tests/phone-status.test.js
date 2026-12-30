@@ -250,15 +250,16 @@ test('앞으로 6개월(B안): 전부 보기 기본·왼쪽, 위 상자 = 고른
   assert.equal(legs.reduce((a, b) => a + b, 0), 4620);
   assert.match(box, /가끔 큰돈 · TAXCO/);
   assert.equal((all.match(/class="m-col[ "]/g) || []).length, 6);                  // 여섯 달만
-  assert.match(all, /<span class="m-name" title="HOA DUES LONG NAME, PEST">HOA DUES LONG NAME 외 1<\/span><b class="m-amt">\$4,140<\/b>/);
+  // 이름은 첫 낱말, 둘이면 '외 1' 아랫줄, 금액은 정확한 값과 칸이 좁을 때 쓸 짧은 값 둘 다(CSS 가 고름)
+  assert.match(all, /<span class="m-name" title="HOA DUES LONG NAME, PEST">HOA<small>외 1<\/small><\/span><b class="m-amt a6"><span class="full">\$4,140<\/span><span class="short">\$4\.1k<\/span><\/b>/);
   assert.match(all, /<small>2027<\/small>1월/);                                // 해가 바뀌는 달
   assert.doesNotMatch(all, /그 뒤:/);
   // 막대를 누르면(m=3) 상자가 그 달로
   assert.match(render(st, new URLSearchParams('tab=history&m=3')), /<p class="m-head"><b>2027년 3월<\/b><b>\$4,140<\/b>/);
   const big = render(st, new URLSearchParams('tab=history&y=big'));
   assert.match(big, /<a class="" href="[^"]*">전부 보기<\/a><a class="on"/);
-  assert.match(big, /<b class="m-amt">\$900<\/b>/); assert.match(big, /<b class="m-amt">\$400<\/b>/);
-  assert.equal((big.match(/<b class="m-amt">/g) || []).length, 2);
+  assert.match(big, /<span class="full">\$900<\/span>/); assert.match(big, /<span class="full">\$400<\/span>/);
+  assert.equal((big.match(/<b class="m-amt /g) || []).length, 2);
   assert.match(big, /그 뒤: 8월 LATERCO \$300/);
   assert.match(big, /한 달에 약 \$3,722[\s\S]*앞으로 1년 평균/);
   // 여섯 달에 큰돈이 없으면 안내 + 그 뒤 줄은 그대로

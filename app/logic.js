@@ -292,7 +292,11 @@
     let h = `<div class="m-box" id="ydetail" aria-live="polite">${monthBoxHtml(rows, p, esc)}</div>`;
     const H = 160;
     const max = Math.max(1, ...rows.map(r => (big ? r.g.big : r.total)));
-    const names = r => (r.bigs.length > 1 ? `${r.bigs[0].name} 외 ${r.bigs.length - 1}` : r.bigs[0]?.name || '');
+    // 막대 위 이름: 첫 낱말만(전체 이름은 위 상자), 둘 이상이면 '외 N'을 아랫줄에 — 대표 12-30 "어느 막대 글자인지 바로 읽히게"
+    const first = n => String(n || '').trim().split(/\s+/)[0];
+    const nameHtml = r => `<span class="m-name" title="${esc(r.bigs.map(b => b.name).join(', '))}">${esc(first(r.bigs[0].name))}${r.bigs.length > 1 ? `<small>외 ${r.bigs.length - 1}</small>` : ''}</span>`;
+    // 금액: 칸에 안 들어가면(글자를 크게 한 폰 등) 그때만 $11.5k — 어느 쪽을 보일지는 CSS 가 칸 너비로 고른다(폰 페이지는 스크립트 없음)
+    const amtHtml = v => { const full = usdWhole(v), short = v >= 1000 ? `$${(Math.round(v / 100) / 10).toFixed(1)}k` : full; return `<b class="m-amt a${full.length}"><span class="full">${full}</span><span class="short">${short}</span></b>`; };
     if (big && !rows.some(r => r.g.big > 0)) h += '<p class="muted">앞으로 6개월 동안 가끔 나가는 큰돈이 없어요.</p>';
     else {
       h += '<div class="m-cols">';
@@ -300,7 +304,7 @@
         const v = big ? r.g.big : r.total;
         let inner = '<span class="m-area">';
         if (v > 0) {
-          inner += `<span class="m-top">${r.bigs.length ? `<span class="m-name" title="${esc(r.bigs.map(b => b.name).join(', '))}">${esc(names(r))}</span>` : '<span class="m-name" aria-hidden="true">&nbsp;</span>'}<b class="m-amt">${usdWhole(v)}</b></span>`; // 이름 줄은 늘 있어 금액 높이가 맞음
+          inner += `<span class="m-top">${r.bigs.length ? nameHtml(r) : ''}${amtHtml(v)}</span>`;
           inner += `<span class="m-bar" style="height:${Math.max(4, Math.round((v / max) * H))}px">`
             + (big ? '<i class="yg-big" style="flex-grow:1"></i>' : SIX_GROUPS.filter(([k]) => r.g[k] > 0).map(([k]) => `<i class="yg-${k}" style="flex-grow:${r.g[k]}"></i>`).reverse().join('')) + '</span>';
         }
@@ -315,23 +319,24 @@
     if (big && later.length) h += `<p class="muted m-later">그 뒤: ${later.map(r => `${Number(r.ym.slice(5))}월 ${esc(r.bigs.map(b => b.name).join(', ') || '큰돈')} ${usdWhole(r.g.big)}`).join(' · ')}</p>`;
     return h;
   }
+  const AMT_W = { 4: 2.3, 6: 3.15, 7: 3.72, 8: 4.3, 9: 4.9 };
+  const AMT_FIT = Object.entries(AMT_W).map(([n, em]) => ` @container (max-width: ${((em + 0.1) * 0.75).toFixed(2)}rem) { .m-amt.a${n} .full { display:none; } .m-amt.a${n} .short { display:inline; } }`).join('');
   const SIX_CSS = ".m-box { background:var(--surface); border-radius:12px; padding:12px 14px; margin:12px 0 16px; } .m-head { display:flex; justify-content:space-between; gap:10px; margin:0 0 8px; font-size:1.15rem; }"
     + " .m-stack { display:flex; gap:2px; height:16px; margin-bottom:8px; } .m-stack i { display:block; border-radius:4px; background:var(--yc); min-width:4px; }"
     + " .m-leg { display:flex; justify-content:space-between; gap:10px; margin:4px 0; } .m-leg span:first-child { min-width:0; overflow-wrap:anywhere; } .m-leg i { display:inline-block; width:14px; height:14px; border-radius:3px; background:var(--yc); vertical-align:-2px; margin-right:8px; }"
-    + " .m-cols { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:0 2px; border-bottom:2px solid var(--muted); container-type:inline-size; }"
-    + " .m-col { display:flex; flex-direction:column; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:none; cursor:pointer; border-radius:8px 8px 0 0; }"
+    + " .m-cols { display:grid; grid-template-columns:repeat(6, minmax(0, 1fr)); gap:0 1px; border-bottom:2px solid var(--muted); }"
+    + " .m-col { display:flex; flex-direction:column; min-width:0; padding:0; border:0; background:none; color:inherit; font:inherit; text-decoration:none; cursor:pointer; border-radius:8px 8px 0 0; container-type:inline-size; }"
     + " .m-col.on { background:var(--surface); outline:2px solid var(--accent); outline-offset:-2px; }"
-    + " .m-area { height:calc(160px + 3.4em); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }"
-    + " .m-top { display:flex; flex-direction:column; align-items:center; max-width:100%; margin-bottom:4px; line-height:1.2; }"
-    + " .m-name { color:var(--y-big-text); font-weight:700; font-size:.9rem; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }"
-    + " .m-amt { font-size:.95rem; white-space:nowrap; letter-spacing:-.02em; }"
+    + " .m-area { height:calc(160px + 4.2em); display:flex; flex-direction:column; justify-content:flex-end; align-items:center; }"
+    + " .m-top { display:flex; flex-direction:column; align-items:center; max-width:100%; margin-bottom:4px; line-height:1.2; text-align:center; }"
+    + " .m-name { color:var(--y-big-text); font-weight:700; font-size:.9rem; max-width:100%; overflow-wrap:anywhere; word-break:keep-all; } .m-name small { display:block; font-size:.8rem; }"
+    + " .m-amt { font-size:.75rem; white-space:nowrap; } .m-amt .short { display:none; }"
     + " .m-bar { display:flex; flex-direction:column; gap:2px; width:82%; } .m-bar i { display:block; background:var(--yc); border-radius:3px; min-height:2px; }"
     + " .m-lab { text-align:center; font-weight:700; padding:2px 0 6px; line-height:1.15; } .m-lab small { display:block; font-size:.72rem; font-weight:600; color:var(--muted); }"
+    // 칸이 금액보다 좁으면 그 칸만 짧게. 굵은 숫자 글자 수별 너비(em, 브라우저에서 잰 값+여유 .1) × 금액 글자 .75rem — rem 이라 글자를 키우면 기준도 같이 커진다
+    + AMT_FIT
     + " .m-later { font-size:.92rem; margin-top:8px; }"
     // 좁을 때(폰 390 등): 글자는 그대로 두고 한 칸 건너 이름·금액을 한 층 위로 — 이웃 칸 위까지 넓게 써도 안 겹친다(대표 12-30 "글자를 줄이지 말고 간격을")
-    // 이름·금액은 막대 높이와 상관없이 위 두 층(홀수 달 위층, 짝수 달 아래층)에 — 같은 층 이웃은 두 칸 떨어져 있어 두 칸 가까이 넓어도 안 겹침
-    + " @container (max-width: 560px) { .m-area { height:calc(160px + 5.8em); } .m-top { margin-bottom:auto; } .m-col:nth-child(even) .m-top { margin-top:2.6em; }"
-    + " .m-top { max-width:190%; } .m-col:first-child .m-top { align-self:flex-start; align-items:flex-start; max-width:150%; } .m-col:last-child .m-top { align-self:flex-end; align-items:flex-end; max-width:150%; } }"
     + " :root { --y-big-text:#b4471a; } @media (prefers-color-scheme: dark) { :root { --y-big-text:#f0a070; } }";
 
   const api = { sixRows, monthBoxHtml, sixHtml, SIX_CSS, pad, YEAR_GROUPS, yearPlan, daysInMonth, addMonths, addDays, dueDate, dueDates, isDueMonth, nextDueMonth, isCheck, checkCandidates, CHECK_WAIT_DAYS, KIND_GROUPS, OTHER_GROUP, kindGroup,
