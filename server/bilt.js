@@ -88,4 +88,7 @@ function alertFor(v, today) {
   return { title: 'Bilt 마감 3일 전', body };
 }
 
-module.exports = { read, readAuto, judge, alertFor, dayLabel, STALE_DAYS };
+// 금액이 든 자세한 값(bilt-auto.refresh 가 씀, git 제외) — 대표 댁 /bills 의 Bilt 칸에만 쓴다. 알림·로그에는 안 씀
+function readDetail(dataDir) { try { return JSON.parse(fs.readFileSync(path.join(dataDir, 'bilt-detail.json'), 'utf8')); } catch { return null; } }
+
+module.exports = { read, readAuto, readDetail, judge, alertFor, dayLabel, STALE_DAYS };
