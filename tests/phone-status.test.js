@@ -267,3 +267,10 @@ test('앞으로 6개월(B안): 전부 보기 기본·왼쪽, 위 상자 = 고른
   const none = render(st, new URLSearchParams('tab=history&y=big'));
   assert.match(none, /앞으로 6개월 동안 가끔 나가는 큰돈이 없어요[\s\S]*그 뒤: 8월 LATERCO \$300/);
 });
+
+test('귀 확인 실패면 폰 화면 확인 줄에 한 줄(금액·이름 없음), 평소에는 아무것도 안 더함(지안 12-31)', () => {
+  const st = { ...build(copy, txs, '2026-12-16'), bankOk: true, at: '2026-12-16T14:00:00Z' };
+  assert.ok(!render(st).includes('확인에 문제가 있어요'));
+  const bad = render({ ...st, earOk: false });
+  assert.match(bad, /카드·통장 확인에 문제가 있어요/);
+});

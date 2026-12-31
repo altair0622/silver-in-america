@@ -192,14 +192,14 @@ async function main() {
       accountHomeIds: () => { try { return A.accountHomeIds(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
       saveAlerts: dry ? list => console.log(`(마른) 자세히 남길 것 ${list.length}건 — 통장 ${list.filter(e => !e.card).length} · 카드 ${list.filter(e => e.card).length}`) : list => { let old = []; try { old = JSON.parse(fs.readFileSync(file('alerts-view.json'), 'utf8')); } catch { /* 처음 */ } put('alerts-view.json', JSON.stringify(A.mergeView(old, list, status.date))); },
       phones: () => phone.readStore().subs.length,
-      bilt: () => { try { require('./bilt-auto.js').refresh(DATA, bank.readStore(), status.date); } catch { /* 자동 확인 실패 — 아래 판정이 '이틀 넘게 없음'으로 본다 */ } const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
+      bilt: () => { try { if (!dry) require('./bilt-auto.js').refresh(DATA, bank.readStore(), status.date); /* 마른 실행은 Bilt 파일도 안 씀(지안 12-31) */ } catch { /* 자동 확인 실패 — 아래 판정이 '이틀 넘게 없음'으로 본다 */ } const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
       send: dry ? async m => { console.log(`(마른) 보낼 알림 글: ${m.body.replace(/\(.*\)/, '(집 이름)')}`); return { subs: 1, sent: 1 }; } : async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
       save: dry ? () => {} : s => put('alerts.json', JSON.stringify(s)), log,
     });
     status = r.status;
     if (dry) { console.log(`(마른) 끝 ${r.code} · 알릴 건수 ${r.status.alerted} · 카드 기준점 ${r.state.cardFrom || '없음'}`); process.exitCode = r.code; return; }
     // 폰 결과 페이지(이번 달 나감/아직)도 오늘 자료로 새로 만든다 — 실패해도 알림 확인 결과는 그대로
-    try { if (bank.refreshPhoneStatus(status.bankOk)) log('폰 결과 한 장 만듦'); } catch (e) { log(`폰 결과 못 만듦 ${e.code || e.name}`); }
+    try { if (bank.refreshPhoneStatus(status.bankOk, status.deaf === 0)) log('폰 결과 한 장 만듦'); } catch (e) { log(`폰 결과 못 만듦 ${e.code || e.name}`); }
     log(`끝 (${r.code})`);
   } catch (e) { log(`프로그램 오류 ${e.code || e.name}`); console.error(e.message); }
   put('daily-status.json', JSON.stringify({ ...status, at: new Date().toISOString() }));

@@ -150,9 +150,11 @@ const PHONE = path.join(DATA_DIR, 'phone-status.json');
 const putFile = (f, v) => { fs.writeFileSync(f + '.tmp', v); fs.renameSync(f + '.tmp', f); };
 const localDay = () => new Date().toLocaleDateString('sv');
 // 앱 목록이 아직 없으면(Chrome 앱을 한 번도 안 열었으면) 만들지 않는다. bankOk: 오늘 은행 확인이 됐는지(아니면 폰에 '어제 자료' 표시)
-function refreshPhoneStatus(bankOk) {
+function refreshPhoneStatus(bankOk, earOk) {
   if (!fs.existsSync(COPY)) return null;
-  if (bankOk === undefined) { try { bankOk = JSON.parse(fs.readFileSync(PHONE, 'utf8')).bankOk !== false; } catch { bankOk = true; } }
+  let last = {}; try { last = JSON.parse(fs.readFileSync(PHONE, 'utf8')); } catch { /* 처음 */ }
+  if (bankOk === undefined) bankOk = last.bankOk !== false;
+  if (earOk === undefined) earOk = last.earOk !== false; // 9시 확인의 귀 확인 결과(평소와 다른 돈 규칙이 큰돈에 울리는지)
   const copy = JSON.parse(fs.readFileSync(COPY, 'utf8'));
   const today = localDay();
   // 400일: 상호가 바뀐 달이 이어져도 지난 거래의 은행 이름으로 같은 항목을 알아보게(logic.js bankSig, 12-30 수도)
@@ -164,7 +166,7 @@ function refreshPhoneStatus(bankOk) {
     const up = (s.items || []).find(i => i.itemId === a.itemId)?.lastUpdate;
     if (a.mask && up) dataThrough[a.mask] = addDays(new Date(up).toLocaleDateString('sv'), -1);
   }
-  const out = { ...PS.build(copy, txs, today, { dataThrough }), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk };
+  const out = { ...PS.build(copy, txs, today, { dataThrough }), at: new Date().toISOString(), bankAt: s.syncedAt || null, bankOk, ...(earOk ? {} : { earOk: false }) };
   // Bilt 카드가 이어져 있으면 이번 주기 상태도 스스로 센다(상태 값만, 금액 없음 — server/bilt-auto.js). 실패해도 폰 결과는 그대로
   try { require('./bilt-auto.js').refresh(DATA_DIR, s, today); } catch (e) { console.warn('Bilt 자동 확인 못 함', e.code || e.name); }
   putFile(PHONE, JSON.stringify(out));

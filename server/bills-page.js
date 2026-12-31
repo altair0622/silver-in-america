@@ -150,6 +150,7 @@ function render(st, q, bilt) {
   if (tab === 'list') return page('설정', h + listHtml(st, home) + foot(st));
   h += `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
+  if (st.earOk === false) h += '<p class="bad"><b>카드·통장 확인에 문제가 있어요.</b> 평소와 다른 돈 알림이 제대로 울리는지 살펴보는 중이에요.</p>'; // 귀 확인 실패(지안 12-31), 평소에는 아무것도 안 더함
   h += alertsHtml(st, home, homes, link);
   // 제일 중요한 것: 나갔어야 하는데 안 나간 것 (12-16 대표)
   if (c.missed) {
