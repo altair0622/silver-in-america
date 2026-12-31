@@ -93,7 +93,8 @@ function build(copy, txs, today, { dataThrough = {} } = {}) {
   const counts = { paid: 0, pick: 0, wait: 0, missed: 0 };
   for (const i of items) counts[i.key]++;
   // 집마다 앞으로 1년(PC 앱 '앞으로 1년'과 같은 계산 — logic.js yearPlan). 폰에는 묶음별 합계와 큰돈 이름만
-  const homes = (copy.homes || []).length ? copy.homes.map(h => ({ id: h.id, name: h.name })) : [{ id: 'me', name: '우리 집' }];
+  // amounts: false 면 그 집은 평소와 다른 돈에 금액 대신 '큰돈'(집마다 고르기 — 고르는 화면은 계정 바탕에서)
+  const homes = (copy.homes || []).length ? copy.homes.map(h => ({ id: h.id, name: h.name, ...(h.amounts === false ? { amounts: false } : {}) })) : [{ id: 'me', name: '우리 집' }];
   const years = {};
   for (const h of homes) {
     const plan = L.yearPlan((copy.bills || []).filter(b => b.active !== false && homeId(b) === h.id), copy.payments, ym);
@@ -147,7 +148,7 @@ function slimCopy(db) {
     graceDays: Number(db.graceDays ?? 3),
     bills: db.bills.slice(0, 200).map(b => pick(b, ['id', 'vendor', 'label', 'kind', 'method', 'dueDay', 'every', 'anchor', 'months',
       'accountId', 'bankMatch', 'category', 'amountMin', 'amountMax', 'since', 'addedOn', 'active', 'home'])),
-    homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name'])),
+    homes: (Array.isArray(db.homes) ? db.homes : []).slice(0, 10).map(h => pick(h, ['id', 'name', 'amounts'])),
     accounts: (db.accounts || []).slice(0, 50).map(a => pick(a, ['id', 'last4', 'home'])),
     payments: (db.payments || []).slice(-3000).map(p => pick(p, ['billId', 'month', 'paidDate', 'txId', 'amount'])),
   };

@@ -53,6 +53,8 @@ ul.bl li small { color:var(--muted); display:block; } .bilt .dim { color:var(--m
 details { margin:24px 0 0; } summary { font-size:1.1rem; font-weight:700; padding:12px 0; cursor:pointer; } details ul { margin-top:8px; }
 .home { display:inline-block; font-size:.85rem; font-weight:700; color:var(--accent); margin-bottom:2px; }
 .why { display:block; margin-top:4px; font-size:.95rem; }
+.ask { border:2px solid #d9b25a; border-radius:14px; padding:16px; margin:0 0 20px; scroll-margin-top:12px; } .ask .w { color:var(--warn); font-weight:800; font-size:1.1rem; margin:0 0 6px; }
+.ask-one + .ask-one { border-top:1px solid var(--muted); padding-top:12px; margin-top:12px; } .ask .big { font-size:1.7rem; margin:4px 0 0; } .ask .ad { font-size:1.1rem; font-weight:600; margin:0 0 8px; } .ask .why2 { margin:0; line-height:1.55; } .ask .why2 small { color:var(--muted); font-size:.92rem; }
 .box { background:var(--surface); border-radius:12px; padding:14px 16px; } a { color:var(--accent); }
 .seg { display:flex; gap:0; border:2px solid var(--accent); border-radius:12px; overflow:hidden; margin:0 0 14px; }
 .seg a { flex:1; text-align:center; padding:12px 6px; font-weight:700; text-decoration:none; color:var(--accent); }
@@ -146,6 +148,7 @@ function render(st, q, bilt) {
   if (tab === 'list') return page('설정', h + listHtml(st, home) + foot(st));
   h += `<h1>${Number(y)}년 ${Number(m)}월 공과금</h1>`;
   if (!st.bankOk) h += '<p class="bad"><b>오늘은 은행을 확인하지 못했어요.</b> 아래는 마지막으로 받은 자료예요.</p>';
+  h += alertsHtml(st, home, homes, link);
   // 제일 중요한 것: 나갔어야 하는데 안 나간 것 (12-16 대표)
   if (c.missed) {
     h += `<div class="alert"><p class="big">! 나갔어야 하는데 안 나감 ${c.missed}개</p><p>예정일이 지났는데 은행에서 안 보여요. 은행 앱이나 PC 앱에서 확인해 주세요.</p><ul>${of('missed').map(row).join('')}</ul></div>`;
@@ -176,6 +179,26 @@ function render(st, q, bilt) {
     const t = (k, label) => `<a class="${tab === k ? 'on' : ''}" href="${link({ tab: k === 'now' ? null : k, m: null })}"${tab === k ? ' aria-current="page"' : ''}>${label}</a>`;
     return h + `<nav class="tabs" aria-label="화면">${t('now', '이번 달')}${t('history', '지난 기록')}${t('list', '설정')}</nav>`;
   }
+}
+
+// 평소와 다른 돈 — 알림을 누르면 오는 곳(#alerts). 어느 돈인지(날짜·가게·금액)와 왜 알렸는지(12-31 지안, 예시 그림 오른쪽).
+// 최근 14일, 고른 집 것만(집을 모르는 통장은 모든 집에). 금액을 안 보기로 한 집(homes[].amounts === false)은 '큰돈'
+const ALERT_DAYS = 14;
+function alertsHtml(st, home, homes, link) {
+  const from = L.addDays(st.today, -ALERT_DAYS);
+  const recent = (Array.isArray(st.alerts) ? st.alerts : []).filter(e => e && e.date >= from && e.date <= st.today);
+  const here = recent.filter(e => !home || !e.homeId || e.homeId === home), other = recent.filter(e => home && e.homeId && e.homeId !== home);
+  let h = '';
+  if (here.length) {
+    const hide = homes.find(x => x.id === home)?.amounts === false;
+    h += `<section class="ask" id="alerts"><p class="w">! 한번 여쭤보세요 — 평소와 다른 돈 ${here.length}건</p>` + here.map(e => `<div class="ask-one">
+<p class="big">${hide ? '큰돈' : esc(usd(e.amount))}</p><p class="ad">${esc(dl(e.date))} · ${esc(e.check ? '수표' : e.name || '이름 없음')}${!home && e.home ? ` <span class="home">${esc(e.home)}</span>` : ''}</p>
+<p class="why2"><b>왜 알려 드렸나</b><br>${(e.why || []).map(esc).join('<br>')}<br>사기라는 뜻은 아니에요. 아시는 돈이면 그냥 넘기셔도 돼요.${hide ? '<br><small>이 집은 금액을 안 보기로 했어요.</small>' : ''}</p></div>`).join('') + '</section>';
+  }
+  for (const x of homes.filter(x => other.some(e => e.homeId === x.id))) {
+    h += `<p class="muted"><a href="${link({ home: x.id, m: null })}#alerts">${esc(x.name)}에도 평소와 다른 돈 ${other.filter(e => e.homeId === x.id).length}건 — 보기</a></p>`;
+  }
+  return h;
 }
 
 // Bilt 한 칸: 마감일·남은 날, 생활비, 집 대출, 누가 언제 확인했나. 확인이 오래됐으면 ✓ 대신 '다시 확인 필요'

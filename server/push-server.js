@@ -75,6 +75,8 @@ function createServer() {
         const bilt = Bilt.judge(Bilt.read(DATA), new Date().toLocaleDateString('sv'), Bilt.readAuto(DATA)); // 열 때마다 새로 판정(오래된 확인이 ✓로 남지 않게)
         // 금액 화면은 server/.data/bilt-view.json 의 money 가 켜졌을 때만(기본 꺼짐, 12-30 대표가 시안 보고 고름). 꺼져 있으면 금액 없는 칸
         if (bilt) { bilt.detail = Bilt.readDetail(DATA); bilt.money = Bilt.readView(DATA).money === true; }
+        // 평소와 다른 돈(알림 보낸 것)의 자세한 줄 — 하루 확인(daily.js)이 남김. 금액·가게는 이 화면에만(12-31 지안)
+        if (st) { try { st.alerts = JSON.parse(fs.readFileSync(path.join(DATA, 'alerts-view.json'), 'utf8')); } catch { st.alerts = []; } }
         return send(200, Buffer.from(BillsPage.render(st, new URL(req.url, 'http://x').searchParams, bilt)), 'text/html; charset=utf-8');
       }
       if (req.method === 'GET' && Object.hasOwn(FILES, where)) return send(200, fs.readFileSync(path.join(WEB, FILES[where][0])), FILES[where][1]);

@@ -61,10 +61,15 @@ async function runDaily(d) {
     const hits = A.findUnusual(txs, { ownNames: state.ownNames })
       .filter(h => !seen.has(h.id) && Date.parse(d.today) - Date.parse(h.date) <= OLD_DAYS * DAY);
     // 집이 둘 이상이면 어느 집 통장인지 건수만 붙인다(금액·가게·계좌는 여전히 안 씀)
-    const homeOf = d.accountHomes ? d.accountHomes() : {}, acct = new Map(txs.map(t => [t.id, t.accountId]));
+    const homeIds = d.accountHomeIds ? d.accountHomeIds() : null;
+    const homeOf = homeIds ? Object.fromEntries(Object.entries(homeIds).map(([k, h]) => [k, h.name])) : d.accountHomes ? d.accountHomes() : {};
+    const acct = new Map(txs.map(t => [t.id, t.accountId]));
     const byHome = {};
     for (const h of hits) { const n = homeOf[acct.get(h.id)]; if (n) byHome[n] = (byHome[n] || 0) + 1; }
-    const done = hits.length ? await push(A.messageFor(hits.length, byHome), `평소와 다른 출금 ${hits.length}건`) : true;
+    // 폰 /bills 에 '어느 돈인지·왜'를 남긴다(12-31 지안). 금액·가게는 그 화면 자료에만, 알림 글·기록에는 건수만
+    const entries = A.viewEntries(hits, txs, homeIds || Object.fromEntries(Object.entries(homeOf).map(([k, n]) => [k, { id: null, name: n }])), d.today);
+    if (entries.length && d.saveAlerts) { try { d.saveAlerts(entries); } catch (e) { d.log(`알림 자세히 못 남김 ${e.code || e.name}`); } }
+    const done = hits.length ? await push({ ...A.messageFor(hits.length, byHome), url: A.alertUrl(entries) }, `평소와 다른 출금 ${hits.length}건`) : true;
     if (hits.length && done) alerted = hits.length;
     // 알림을 못 보냈으면 그 거래는 '안 본 것'으로 남겨 다음에 다시 보낸다
     const keep = new Set(done ? [] : hits.map(h => h.id));
@@ -120,7 +125,8 @@ async function main() {
     const r = await runDaily({
       state: read(), today: status.date, sync, bankUpdates: bank.lastUpdates,
       transactions: () => { const s = bank.readStore(); return Object.values(s.tx).map(t => (bank.isCard(s.accounts[t.accountId]) ? { ...t, credit: true } : t)); },
-      accountHomes: () => { try { return A.accountHomes(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
+      accountHomeIds: () => { try { return A.accountHomeIds(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
+      saveAlerts: list => { let old = []; try { old = JSON.parse(fs.readFileSync(file('alerts-view.json'), 'utf8')); } catch { /* 처음 */ } put('alerts-view.json', JSON.stringify(A.mergeView(old, list, status.date))); },
       phones: () => phone.readStore().subs.length,
       bilt: () => { try { require('./bilt-auto.js').refresh(DATA, bank.readStore(), status.date); } catch { /* 자동 확인 실패 — 아래 판정이 '이틀 넘게 없음'으로 본다 */ } const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
       send: async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },

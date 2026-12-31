@@ -13,7 +13,7 @@ self.addEventListener('push', e => {
     let state = 'shown';
     try {
       await self.registration.showNotification(m.title || '공과금 확인', {
-        body: m.body || '평소와 다른 출금이 있어요', icon: 'icon-192.png', lang: 'ko', requireInteraction: true,
+        body: m.body || '평소와 다른 출금이 있어요', icon: 'icon-192.png', lang: 'ko', requireInteraction: true, data: { url: m.url || '' },
       });
     } catch { state = 'blocked'; }
     await arrived;
@@ -22,5 +22,12 @@ self.addEventListener('push', e => {
 });
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(list => (list[0] ? list[0].focus() : self.clients.openWindow('./'))));
+  // 알림에 주소가 있으면(평소와 다른 돈 → bills#alerts) 그리로 연다. 같은 서버 안 주소만
+  let url = new URL('./', self.registration.scope).href;
+  try { const u = new URL(e.notification.data?.url || './', self.registration.scope); if (u.origin === self.location.origin) url = u.href; } catch { /* 처음 페이지 */ }
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async list => {
+    const c = list[0];
+    if (c && c.navigate) { try { const n = await c.navigate(url); return (n || c).focus(); } catch { /* 새 창으로 */ } }
+    return self.clients.openWindow(url);
+  }));
 });

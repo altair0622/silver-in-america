@@ -87,18 +87,52 @@ function findUnusual(txs, opts = {}) {
  * copy: 앱이 보낸 목록(bills-copy.json — homes, accounts[{last4, home}]), bankAccounts: {은행계좌id: {mask}}
  * 끝 4자리가 겹치거나 없으면 그 계좌는 집을 모르는 것으로 둔다(엉뚱한 집으로 알리지 않게).
  */
-function accountHomes(copy, bankAccounts) {
+function accountHomeIds(copy, bankAccounts) {
   const homes = (copy && copy.homes) || [];
   if (homes.length < 2) return {};
-  const name = id => homes.find(h => h.id === (id || 'me'))?.name || '';
   const by4 = {};
-  for (const a of (copy.accounts || [])) if (a.last4) (by4[a.last4] = by4[a.last4] || new Set()).add(name(a.home));
+  for (const a of (copy.accounts || [])) if (a.last4) (by4[a.last4] = by4[a.last4] || new Set()).add(a.home || 'me');
   const out = {};
   for (const [id, a] of Object.entries(bankAccounts || {})) {
     const s = by4[a && a.mask];
-    if (s && s.size === 1 && [...s][0]) out[id] = [...s][0];
+    const h = s && s.size === 1 && homes.find(x => x.id === [...s][0]);
+    if (h && h.name) out[id] = { id: h.id, name: h.name };
   }
   return out;
+}
+function accountHomes(copy, bankAccounts) {
+  return Object.fromEntries(Object.entries(accountHomeIds(copy, bankAccounts)).map(([k, h]) => [k, h.name]));
+}
+
+/*
+ * 폰 /bills 에서 '어느 돈인지·왜 알렸는지' 보일 한 줄(12-31 지안). 금액·가게는 이 자료와 그 화면에만 —
+ * 알림 글과 기록(log)에는 넣지 않는다. 자료는 server/.data/alerts-view.json(git 제외)에 둔다.
+ */
+const won = n => `$${Number(n).toLocaleString('en-US')}`;
+function reasonText(reasons, check, o = DEFAULTS) {
+  const say = {
+    'new-big': check ? `수표로 ${won(o.newBig)} 넘게 나갔어요. 수표는 받는 곳이 은행에 안 보여요.` : `처음 보는 곳으로 ${won(o.newBig)} 넘게 나갔어요.`,
+    risky: '처음 보는 곳인데 기프트카드·코인·해외 송금으로 보이는 이름이에요.',
+    repeat: `처음 보는 곳으로 ${o.repeatDays}일 안에 여러 번, 합쳐서 ${won(o.repeatSum)} 넘게 나갔어요.`,
+    spike: `늘 가던 곳인데 지금까지 가장 많았던 때보다 ${o.spikeTimes}배 넘게 나갔어요.`,
+  };
+  return reasons.map(r => say[r]).filter(Boolean);
+}
+function viewEntries(hits, txs, homeOf = {}, today = '') {
+  const by = new Map(txs.map(t => [t.id, t]));
+  return hits.map(h => {
+    const t = by.get(h.id) || {}, home = homeOf[t.accountId] || null;
+    const check = payeeKey(t) === 'check';
+    return { id: h.id, date: h.date, name: String(t.merchant || t.name || '').slice(0, 60), amount: Math.round(Number(t.amount) * 100) / 100,
+      check, reasons: h.reasons, why: reasonText(h.reasons, check), homeId: home && home.id, home: home && home.name, found: today };
+  });
+}
+// 지난 목록과 합친다: 같은 거래는 하나, found 가 keepDays 지난 것은 버림, 최근 것부터 max 개
+function mergeView(old, add, today, keepDays = 30, max = 30) {
+  const m = new Map();
+  for (const e of [...(Array.isArray(old) ? old : []), ...add]) if (e && e.id) m.set(e.id, { ...m.get(e.id), ...e, found: m.get(e.id)?.found || e.found });
+  return [...m.values()].filter(e => !today || !e.found || Date.parse(today) - Date.parse(e.found) <= keepDays * DAY)
+    .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, max);
 }
 
 // 알림 글: 금액·계좌·가게 이름 없이 건수만. byHome({집 이름: 건수})이 있으면 집마다 건수를 붙인다.
@@ -111,4 +145,10 @@ function messageFor(n, byHome) {
   return { title: '공과금 확인', body: `평소와 다른 출금이 ${n}건 있어요 (${where})` };
 }
 
-module.exports = { DEFAULTS, payeeKey, ownTransferIds, findUnusual, accountHomes, messageFor };
+// 알림을 누르면 열 주소(폰 알림 서버 기준, 상대 주소). 한 집 거래만이면 그 집을 골라 둔다
+function alertUrl(entries) {
+  const ids = [...new Set(entries.map(e => e.homeId).filter(Boolean))];
+  return `bills${ids.length === 1 && entries.every(e => e.homeId) ? `?home=${encodeURIComponent(ids[0])}` : ''}#alerts`;
+}
+
+module.exports = { DEFAULTS, payeeKey, ownTransferIds, findUnusual, accountHomes, accountHomeIds, messageFor, reasonText, viewEntries, mergeView, alertUrl };
