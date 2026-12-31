@@ -1,0 +1,58 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>가정 계정 화면 흐름 (지어낸 자료)</title><style>
+:root { --bg:#fff; --surface:#f5f6f8; --text:#1b1d21; --muted:#5f6670; --accent:#2f6fde; --ok:#1e6b3a; --bad:#a1261b; --warn:#8a5a00; --debit:#257de0; --credit:#6a4ce2; font-size:17px; }
+* { box-sizing:border-box; } body { margin:0; background:#e9ebef; color:var(--text); font:1rem/1.5 system-ui, 'Malgun Gothic', sans-serif; word-break:keep-all; }
+.top { max-width:1240px; margin:0 auto; padding:22px 16px 0; } h1 { font-size:1.5rem; margin:0 0 4px; } .cap { color:var(--muted); margin:0 0 4px; }
+.row { display:flex; gap:22px; flex-wrap:wrap; justify-content:center; padding:16px; } .col { width:370px; }
+.lab { font-size:1.1rem; margin:0 0 6px 6px; } .lab small { display:block; color:var(--muted); font-size:.85rem; }
+.ph { background:var(--bg); border:1px solid #cfd4db; border-radius:26px; padding:20px 16px 22px; min-height:640px; }
+h2 { font-size:1.3rem; margin:0 0 2px; } .sub { color:var(--muted); font-size:.92rem; margin:0 0 14px; } .muted { color:var(--muted); } .ok { color:var(--ok); } .warn { color:var(--warn); } .bad { color:var(--bad); }
+.field { border:2px solid #cfd4db; border-radius:12px; padding:11px 12px; margin:6px 0 10px; } .btn { display:inline-block; text-align:center; background:var(--accent); color:#fff; border-radius:12px; padding:11px 14px; font-weight:700; width:100%; }
+.btn.ghost { background:none; color:var(--accent); border:2px solid var(--accent); } .two { display:flex; gap:8px; margin-top:10px; }
+.q { font-weight:700; margin:16px 0 6px; } .choice { border:2px solid #cfd4db; border-radius:12px; padding:10px 12px; margin:0 0 8px; font-weight:700; } .choice.on { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+.choice small { display:block; font-weight:400; color:var(--muted); font-size:.85rem; }
+.promise { background:var(--surface); border-radius:12px; padding:10px 12px; margin:0 0 14px; } .promise p { margin:4px 0; font-weight:600; }
+.sw { display:flex; gap:12px; padding:11px 0; border-top:1px solid #e4e7ec; } .sw p { margin:2px 0 0; color:var(--muted); font-size:.88rem; }
+.tg { flex:none; width:26px; height:26px; border-radius:7px; border:2px solid #aab1bb; display:grid; place-items:center; color:#fff; font-weight:700; } .tg.on { background:var(--accent); border-color:var(--accent); }
+.note { background:var(--surface); border-radius:12px; padding:10px 12px; font-size:.88rem; color:var(--muted); margin-top:12px; }
+.ask { border:2px solid #d9b25a; border-radius:12px; padding:10px 12px; margin:0 0 12px; } .big { font-size:1.6rem; font-weight:800; margin:2px 0; }
+.sec { font-weight:800; margin:14px 0 4px; } ul.bl { list-style:none; margin:0; padding:0; } ul.bl li { display:flex; justify-content:space-between; gap:8px; padding:7px 0; border-top:1px solid #e4e7ec; } ul.bl small { display:block; color:var(--muted); font-size:.85rem; } ul.bl li > span:last-child { font-weight:700; white-space:nowrap; }
+.card { background:var(--surface); border-radius:12px; padding:9px 12px; margin:0 0 8px; } .line { display:flex; justify-content:space-between; gap:8px; }
+.tag { display:inline-block; font-size:.75rem; font-weight:700; border-radius:6px; padding:1px 6px; color:#fff; } .tag.d { background:var(--debit); } .tag.c { background:var(--credit); }
+</style></head><body><div class="top"><h1>가정 계정 화면 흐름</h1>
+<p class="cap">이름·이메일·숫자는 모두 지어낸 것 · 화면 글은 시안이지만, 각 화면의 자료(연결 결과·허락 칸·자녀가 받은 자료·요청)는 바탕 서버(silver-accounts)를 실제로 불러 받은 응답이에요 · 2026-01-20 기준</p></div>
+<div class="row"><div class="col"><p class="lab"><b>①</b> 부모님 계정 만들기<small>자녀가 옆에서 도와도, 이 기기가 부모님 것이 아니면 1시간 뒤 저절로 나가요</small></p><div class="ph">
+<h2>부모님 계정 만들기</h2><p class="sub">이메일로 들어가는 링크를 보내 드려요. 비밀번호는 없어요.</p>
+<div class="field">mom@example.test</div><div class="btn">링크 받기</div>
+<p class="q">이 폰·컴퓨터가 부모님 것인가요?</p>
+<div class="choice">예, 부모님 기기예요<small>로그인이 90일 유지돼요</small></div>
+<div class="choice on">아니요, 제(자녀) 컴퓨터예요<small>부모님 계정이 1시간 뒤 저절로 나가요</small></div>
+<p class="q">집 이름</p><div class="field">부모님 댁</div></div></div><div class="col"><p class="lab"><b>②</b> 은행 연결<small>부모님이 직접 은행에 로그인 — 읽기만 요청</small></p><div class="ph">
+<h2>은행 연결</h2><p class="sub">부모님 댁 · 부모님이 직접 은행에 로그인하세요</p>
+<div class="promise"><p>✓ 보기만 해요 — 은행 거래 내역만 읽어요</p><p>✓ 돈은 못 옮겨요 — 이체·결제 권한은 요청하지 않아요</p><p>✓ 비밀번호는 저희가 못 봐요 — 은행 창에서 바로 은행으로 가요</p></div>
+<div class="btn">은행 고르고 로그인하기</div>
+<p class="ok" style="font-weight:700;margin-top:16px">✓ Made-up Bank 연결됐어요</p>
+<p style="margin:2px 0"><span class="tag d">통장</span> Made-up Checking · 끝 1111</p><p style="margin:2px 0"><span class="tag c">신용</span> Made-up Credit Card · 끝 3333</p>
+<p class="muted" style="font-size:.85rem;margin-top:8px">데빗카드로 쓴 돈은 통장 안에 같이 보여요.</p></div></div><div class="col"><p class="lab"><b>③</b> 어디까지 볼지<small>부모님이 &quot;여기까지 괜찮다&quot; 하신 만큼 — 나중에 자녀가 넓히려면 부모님 좋아요</small></p><div class="ph">
+<h2>자녀에게 어디까지 보일까요?</h2><p class="sub">부모님이 괜찮다고 하신 것만 켜요</p>
+<div class="sw"><span class="tg on">✓</span><div><b>공과금이 나갔는지</b><p>나감 / 아직 / 확인해 주세요 (기본)</p></div></div>
+<div class="sw"><span class="tg on">✓</span><div><b>평소와 다른 돈</b><p>처음 보는 곳으로 큰돈이 나가면 알림</p></div></div>
+<div class="sw"><span class="tg "></span><div><b>금액까지 보기</b><p>끄면 나갔는지만, 금액은 &quot;큰돈&quot;·&quot;한도 안&quot;으로</p></div></div>
+<div class="sw"><span class="tg on">✓</span><div><b>통장·카드 쓴 돈</b><p>오늘까지 쓴 돈과 한도</p></div></div>
+<div class="sw"><span class="tg "></span><div><b>우리 집만의 것</b><p>예: 우리 집은 Bilt 카드 챙기기</p></div></div>
+<div class="note">꺼 둔 것은 자녀 화면에 "안 보기로 했어요"라고 나와요.</div></div></div><div class="col"><p class="lab"><b>④</b> 자녀 초대<small>도와주는 사람: 공과금·한도를 대신 넣음 / 보는 사람: 보기만</small></p><div class="ph">
+<h2>자녀 초대</h2><p class="sub">카톡으로 링크를 보내면 자녀가 눌러 들어와요(7일)</p>
+<div class="choice on">도와주는 사람<small>공과금 목록·한도를 대신 넣고 고쳐요. 은행·초대·탈퇴는 못 해요</small></div>
+<div class="choice">보는 사람<small>보기만 해요</small></div>
+<div class="field" style="font-size:.8rem;word-break:break-all">https://(주소 미정)/join#nEEzgNkUXX…</div><div class="btn">링크 복사</div>
+<p class="ok" style="font-weight:700;margin-top:14px">✓ kid@example.test 님이 들어왔어요 (도와주는 사람)</p>
+<p class="muted" style="font-size:.9rem">자녀가 공과금 4개와 한도를 넣었어요 — 부모님은 할 일 없어요.</p></div></div><div class="col"><p class="lab"><b>⑤</b> 자녀가 보는 화면<small>금액은 끈 상태 — 금액 대신 &quot;큰돈&quot;·&quot;한도 안&quot;, 까닭 글에도 금액 없음</small></p><div class="ph">
+<h2>부모님 댁</h2><p class="sub">1월 20일 · 오늘 아침 9시 기준</p>
+<div class="ask"><b class="warn">! 한번 여쭤보세요</b><p class="big">큰돈</p><p style="margin:0">1월 19일 · ZELLE TO MADE UP STRANGER</p><p class="muted" style="margin:6px 0 0">처음 보는 곳으로 큰돈이 나갔어요.<br>사기라는 뜻은 아니에요.</p></div>
+<p class="sec">공과금</p><ul class="bl"><li><span><b>전기</b><small>1월 18일 나감</small></span><span class="ok">✓ 나감</span></li><li><span><b>수도</b><small>1월 19일 나감</small></span><span class="ok">✓ 나감</span></li><li><span><b>집 대출</b><small>1월 19일 나감</small></span><span class="ok">✓ 나감</span></li><li><span><b>인터넷</b><small>1월 25일 예정</small></span><span class="muted">○ 아직</span></li></ul>
+<p class="sec">통장·카드</p><div class="card"><div class="line"><span><span class="tag d">통장</span> Made-up Checking</span><span class="muted">끝 1111</span></div><p class="ok" style="margin:4px 0 0;font-weight:700">한도 안</p></div><div class="card"><div class="line"><span><span class="tag c">신용</span> Made-up Credit Card</span><span class="muted">끝 3333</span></div><p class="ok" style="margin:4px 0 0;font-weight:700">한도 안</p></div>
+<div class="note">금액은 안 보기로 했어요<br>그 집만의 것은 안 보기로 했어요</div></div></div><div class="col"><p class="lab"><b>⑥</b> 넓히기는 부모님 좋아요<small>자녀가 &quot;금액 보기&quot;를 켜려 하면 요청만 — 부모님이 한 번 눌러야 켜짐</small></p><div class="ph">
+<h2>부모님 폰</h2><p class="sub">자녀가 하나 더 보고 싶어 해요</p>
+<div class="ask"><b>kid@example.test</b> 님이<p class="big" style="font-size:1.3rem">"금액"</p>도 보고 싶어 해요.<div class="two"><span class="btn">좋아요</span><span class="btn ghost">아니요</span></div></div>
+<p class="sec">좋아요를 누른 뒤 자녀 화면</p>
+<div class="card"><div class="line"><span><span class="tag d">통장</span> Made-up Checking</span><span class="muted">끝 1111</span></div><div class="line"><b>$130.28 썼어요</b><span class="muted">한도 $600.00</span></div></div><div class="card"><div class="line"><span><span class="tag c">신용</span> Made-up Credit Card</span><span class="muted">끝 3333</span></div><div class="line"><b>$72.27 썼어요</b><span class="muted">한도 $400.00</span></div></div>
+<p class="muted" style="font-size:.9rem">평소와 다른 돈: $820.19 · 처음 보는 곳으로 $500 넘게 나갔어요.</p></div></div></div></body></html>
