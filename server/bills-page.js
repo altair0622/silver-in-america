@@ -1,6 +1,7 @@
 'use strict';
 const L = require('../app/logic.js');
 const A = require('./alerts.js');
+const C = require('./card-alerts.js');
 /*
  * 폰 결과 페이지(/bills) — phone-status.json(server/phone-status.js 가 만든 것)을 큰 글씨 HTML 한 장으로.
  * 계좌번호·거래 이름은 결과 파일에 처음부터 없다. 금액은 '앞으로 1년'에만(Tailscale 안에서만 열림 — 지안 12-17).
@@ -193,8 +194,8 @@ function alertsHtml(st, home, homes, link) {
   if (here.length) {
     const hide = homes.find(x => x.id === home)?.amounts === false;
     h += `<section class="ask" id="alerts"><p class="w">! 한번 여쭤보세요 — 평소와 다른 돈 ${here.length}건</p>` + here.map(e => `<div class="ask-one">
-<p class="big">${hide ? '큰돈' : esc(usd(e.amount))}</p><p class="ad">${esc(dl(e.date))} · ${esc(e.check ? '수표' : e.name || '이름 없음')}${!home && e.home ? ` <span class="home">${esc(e.home)}</span>` : ''}</p>
-<p class="why2"><b>왜 알려 드렸나</b><br>${(hide ? A.reasonText(e.reasons || [], e.check, A.DEFAULTS, true) : e.why || []).map(esc).join('<br>')}<br>사기라는 뜻은 아니에요. 아시는 돈이면 그냥 넘기셔도 돼요.${hide ? '<br><small>이 집은 금액을 안 보기로 했어요.</small>' : ''}</p></div>`).join('') + '</section>';
+<p class="big">${hide ? '큰돈' : esc(usd(e.amount))}</p><p class="ad">${esc(dl(e.date))} · ${e.card ? '신용카드 · ' : ''}${esc(e.check ? '수표' : e.name || '이름 없음')}${!home && e.home ? ` <span class="home">${esc(e.home)}</span>` : ''}</p>
+<p class="why2"><b>왜 알려 드렸나</b><br>${(e.card ? C.cardReasonText(e.reasons || []).concat('모르는 결제면 카드 뒤 번호로 카드 회사에 전화하세요. 카드는 이의 제기를 할 수 있어요.') : hide ? A.reasonText(e.reasons || [], e.check, A.DEFAULTS, true) : e.why || []).map(esc).join('<br>')}<br>사기라는 뜻은 아니에요. 아시는 돈이면 그냥 넘기셔도 돼요.${hide ? '<br><small>이 집은 금액을 안 보기로 했어요.</small>' : ''}</p></div>`).join('') + '</section>';
   }
   for (const x of homes.filter(x => other.some(e => e.homeId === x.id))) {
     h += `<p class="muted"><a href="${link({ home: x.id, m: null })}#alerts">${esc(x.name)}에도 평소와 다른 돈 ${other.filter(e => e.homeId === x.id).length}건 — 보기</a></p>`;

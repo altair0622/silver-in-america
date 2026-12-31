@@ -76,3 +76,34 @@ test('집을 아는 통장이면 알림에 집 이름과 건수를 붙인다', a
   await runDaily(w);
   assert.deepEqual(w.sent, ['평소와 다른 출금이 1건 있어요 (아버님 댁 1건)']);
 });
+
+// 카드(지안 12-31 켬): 켠 날 기준점, 새로 들어온 카드 거래만, 통장과 한 통, 건수만
+const ctx = (id, date, name, amount) => tx(id, date, name, amount, { accountId: 'c', credit: true });
+function cardBase() { const l = []; for (let i = 0; i < 40; i++) l.push(ctx('c' + i, `2026-0${1 + Math.floor(i / 20)}-${String(1 + (i % 20)).padStart(2, '0')}`, 'MADEUP GROCER', 30 + i)); return l; }
+test('카드: 켠 날은 지난 거래로 안 울리고, 그 뒤 새 거래만 한 통에 건수로', async () => {
+  const old = ctx('cold', '2026-03-30', 'MADEUP STRANGE STORE', 1900); // 켜기 전 것
+  const w = world({ list: [...base, ...cardBase(), old] });
+  await runDaily(w);
+  assert.deepEqual(w.sent, []);
+  assert.equal(JSON.parse(w.saved).cardFrom, '2026-04-02');
+  w.list = [...w.list, ctx('cnew', '2026-04-02', 'MADEUP OTHER STRANGE', 2500), odd];
+  await runDaily(w); await runDaily(w);
+  assert.deepEqual(w.sent, ['평소와 다른 출금이 1건 · 카드 1건 있어요']);
+  assert.ok(!/\$|\d+\.\d\d|STRANGE/.test(w.sent[0]));
+});
+test('카드: 같은 날 늦게 들어온 큰 결제도 새로 울린다', async () => {
+  const w = world({ list: [...base, ...cardBase()] });
+  await runDaily(w);
+  w.list = [...w.list, ctx('a1', '2026-04-02', 'MADEUP STRANGE STORE', 900)];
+  await runDaily(w);
+  w.list = [...w.list, ctx('a2', '2026-04-02', 'MADEUP OTHER STRANGE', 1900)];
+  await runDaily(w);
+  assert.deepEqual(w.sent, ['카드에 평소와 다른 결제가 1건 있어요', '카드에 평소와 다른 결제가 1건 있어요']);
+});
+test('카드: 알림을 못 보냈으면 다음에 다시', async () => {
+  const w = world({ list: [...base, ...cardBase()] });
+  await runDaily(w);
+  w.list = [...w.list, ctx('a1', '2026-04-02', 'MADEUP STRANGE STORE', 900)]; w.ok = false;
+  await runDaily(w); w.ok = true; await runDaily(w);
+  assert.deepEqual(w.sent, ['카드에 평소와 다른 결제가 1건 있어요']);
+});

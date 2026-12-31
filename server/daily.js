@@ -1,6 +1,7 @@
 'use strict';
 /*
- * 하루 한 번: 은행 거래 받기 → 평소와 다른 출금 찾기 → 있을 때만 폰 알림 → 폰 결과 한 장(phone-status.json) 새로 만들기.
+ * 하루 한 번: 은행 거래 받기 → 평소와 다른 출금(통장)·의심쩍은 카드 결제 찾기 → 있을 때만 폰 알림 한 통 → 폰 결과 한 장(phone-status.json) 새로 만들기.
+ * 마른 실행: node server/daily.js --dry — 은행을 부르지 않고 저장된 자료로만 세어 건수만 찍는다(알림·파일 쓰기 없음).
  * 예약 작업(tools/install-daily.ps1)이 부른다. 손으로: node server/daily.js   시험: tests/daily.test.js
  * 돈이 드는 호출(/transactions/refresh 등)은 쓰지 않는다. 기록(daily-check.log, daily-status.json)에는 금액·가게·계좌를 적지 않는다.
  * 끝낼 때 값: 0 잘됨 · 1 은행 확인 실패 · 2 알림 보내기 실패 · 3 알림 받을 폰이 없음 · 4 프로그램 오류
@@ -8,6 +9,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const A = require('./alerts.js');
+const C = require('./card-alerts.js');
 
 const DAY = 864e5;
 const OLD_DAYS = 14;  // 이보다 오래된 거래가 뒤늦게 들어오면 알리지 않는다(은행을 새로 이을 때 쏟아지지 않게). 추정
@@ -55,6 +57,7 @@ async function runDaily(d) {
     state.checked = txs.map(t => t.id);
     state.accountsSeen = [...new Set(txs.map(t => t.accountId))];
     d.log(`첫 실행 — 기준점만 잡음(거래 ${txs.length}건)`);
+    cardHits(d, state, {});
     d.save(state);
   } else {
     const seen = new Set(state.checked);
@@ -68,12 +71,19 @@ async function runDaily(d) {
     for (const h of hits) { const n = homeOf[acct.get(h.id)]; if (n) byHome[n] = (byHome[n] || 0) + 1; }
     // 폰 /bills 에 '어느 돈인지·왜'를 남긴다(12-31 지안). 금액·가게는 그 화면 자료에만, 알림 글·기록에는 건수만
     const entries = A.viewEntries(hits, txs, homeIds || Object.fromEntries(Object.entries(homeOf).map(([k, n]) => [k, { id: null, name: n }])), d.today);
-    if (entries.length && d.saveAlerts) { try { d.saveAlerts(entries); } catch (e) { d.log(`알림 자세히 못 남김 ${e.code || e.name}`); } }
-    const done = hits.length ? await push({ ...A.messageFor(hits.length, byHome), url: A.alertUrl(entries) }, `평소와 다른 출금 ${hits.length}건`) : true;
-    if (hits.length && done) alerted = hits.length;
+    // 카드(지안 12-31 켬, 대표 "신용카드도 본다"): 켠 날 기준점, 그 뒤 새로 들어온 거래만. 통장과 같은 알림 한 통에 건수로
+    const card = cardHits(d, state, homeIds || {});
+    const all = [...entries, ...card.entries];
+    if (all.length && d.saveAlerts) { try { d.saveAlerts(all); } catch (e) { d.log(`알림 자세히 못 남김 ${e.code || e.name}`); } }
+    const n = hits.length + card.hits.length;
+    const msg = A.messageFor(hits.length, byHome);
+    if (card.hits.length) msg.body = hits.length ? `${msg.body.replace(/있어요/, '').trim()} · 카드 ${card.hits.length}건 있어요` : `카드에 평소와 다른 결제가 ${card.hits.length}건 있어요`;
+    const done = n ? await push({ ...msg, url: A.alertUrl(all) }, `평소와 다른 출금 ${hits.length}건 · 카드 ${card.hits.length}건`) : true;
+    if (n && done) alerted = n;
     // 알림을 못 보냈으면 그 거래는 '안 본 것'으로 남겨 다음에 다시 보낸다
-    const keep = new Set(done ? [] : hits.map(h => h.id));
+    const keep = new Set(done ? [] : [...hits, ...card.hits].map(h => h.id));
     state.checked = [...seen, ...txs.map(t => t.id).filter(id => !seen.has(id) && !keep.has(id))];
+    state.cardChecked = [...state.cardChecked, ...card.txs.map(t => t.id).filter(id => !card.seen.has(id) && !keep.has(id))];
     d.save(state);
   }
 
@@ -92,6 +102,34 @@ async function runDaily(d) {
   return { code, state, status: { date: d.today, code, bankOk, phones: d.phones(), alerted } };
 }
 
+// 카드: 처음 보는 카드(또는 처음 켠 날)는 지금까지 거래를 '본 것'으로만. 점수는 그 카드 전체 기록으로 매기고, 새 거래만 알린다
+function cardHits(d, state, homeIds) {
+  const txs = d.transactions().filter(t => !t.pending && t.credit);
+  if (!state.cardChecked) {
+    state.cardChecked = txs.map(t => t.id); state.cardAccountsSeen = [...new Set(txs.map(t => t.accountId))]; state.cardFrom = d.today;
+    d.log(`카드 알림 켬 — 기준점만 잡음(거래 ${txs.length}건)`);
+    return { hits: [], entries: [], txs, seen: new Set(state.cardChecked) };
+  }
+  state.cardAccountsSeen ??= [];
+  const fresh = [...new Set(txs.map(t => t.accountId))].filter(a => !state.cardAccountsSeen.includes(a));
+  if (fresh.length) {
+    state.cardChecked = [...state.cardChecked, ...txs.filter(t => fresh.includes(t.accountId)).map(t => t.id)];
+    state.cardAccountsSeen = [...state.cardAccountsSeen, ...fresh];
+    d.log(`새 카드 ${fresh.length}곳 — 기준점만 잡음`);
+  }
+  const seen = new Set(state.cardChecked), by = new Map(txs.map(t => [t.id, t]));
+  const hits = [];
+  // 카드마다 따로 잰다(카드마다 평소 금액이 다르다)
+  for (const acc of new Set(txs.map(t => t.accountId)))
+    hits.push(...C.scoreCard(txs.filter(t => t.accountId === acc)).filter(h => !seen.has(h.id) && Date.parse(d.today) - Date.parse(h.date) <= OLD_DAYS * DAY));
+  const entries = hits.map(h => {
+    const t = by.get(h.id), home = homeIds[t.accountId] || null;
+    return { id: h.id, date: h.date, name: String(t.merchant || t.name || '').slice(0, 60), amount: Math.round(Number(t.amount) * 100) / 100,
+      card: true, reasons: h.signals, why: C.cardReasonText(h.signals), homeId: home && home.id, home: home && home.name, found: d.today };
+  });
+  return { hits, entries, txs, seen };
+}
+
 module.exports = { runDaily, FAIL_MESSAGE };
 
 /* ---------- 실제로 돌리기 ---------- */
@@ -100,7 +138,7 @@ async function main() {
   const DATA = path.join(__dirname, '.data');
   const file = n => path.join(DATA, n);
   const put = (n, v) => { fs.writeFileSync(file(n + '.tmp'), v); fs.renameSync(file(n + '.tmp'), file(n)); };
-  const log = t => {
+  let log = t => {
     let old = '';
     try { old = fs.readFileSync(file('daily-check.log'), 'utf8'); } catch { /* 처음 */ }
     put('daily-check.log', old.split('\n').filter(Boolean).slice(-400).concat(`${new Date().toLocaleString('sv')} ${t}`).join('\n') + '\n');
@@ -122,17 +160,20 @@ async function main() {
         }
       }
     };
+    const dry = process.argv.includes('--dry'); // 마른 실행: 은행·폰·파일 안 건드리고 건수만
+    if (dry) log = t => console.log(t);
     const r = await runDaily({
-      state: read(), today: status.date, sync, bankUpdates: bank.lastUpdates,
+      state: read(), today: status.date, sync: dry ? async () => ({ relink: [] }) : sync, bankUpdates: bank.lastUpdates,
       transactions: () => { const s = bank.readStore(); return Object.values(s.tx).map(t => (bank.isCard(s.accounts[t.accountId]) ? { ...t, credit: true } : t)); },
       accountHomeIds: () => { try { return A.accountHomeIds(JSON.parse(fs.readFileSync(file('bills-copy.json'), 'utf8')), bank.readStore().accounts); } catch { return {}; } },
-      saveAlerts: list => { let old = []; try { old = JSON.parse(fs.readFileSync(file('alerts-view.json'), 'utf8')); } catch { /* 처음 */ } put('alerts-view.json', JSON.stringify(A.mergeView(old, list, status.date))); },
+      saveAlerts: dry ? list => console.log(`(마른) 자세히 남길 것 ${list.length}건 — 통장 ${list.filter(e => !e.card).length} · 카드 ${list.filter(e => e.card).length}`) : list => { let old = []; try { old = JSON.parse(fs.readFileSync(file('alerts-view.json'), 'utf8')); } catch { /* 처음 */ } put('alerts-view.json', JSON.stringify(A.mergeView(old, list, status.date))); },
       phones: () => phone.readStore().subs.length,
       bilt: () => { try { require('./bilt-auto.js').refresh(DATA, bank.readStore(), status.date); } catch { /* 자동 확인 실패 — 아래 판정이 '이틀 넘게 없음'으로 본다 */ } const B = require('./bilt.js'), v = B.judge(B.read(DATA), status.date, B.readAuto(DATA)), m = B.alertFor(v, status.date); return m && { key: v.cycleEnd, message: m }; },
-      send: async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
-      save: s => put('alerts.json', JSON.stringify(s)), log,
+      send: dry ? async m => { console.log(`(마른) 보낼 알림 글: ${m.body.replace(/\(.*\)/, '(집 이름)')}`); return { subs: 1, sent: 1 }; } : async m => { const subs = phone.readStore().subs.length; return { subs, ...(await phone.sendAll(m)) }; },
+      save: dry ? () => {} : s => put('alerts.json', JSON.stringify(s)), log,
     });
     status = r.status;
+    if (dry) { console.log(`(마른) 끝 ${r.code} · 알릴 건수 ${r.status.alerted} · 카드 기준점 ${r.state.cardFrom || '없음'}`); process.exitCode = r.code; return; }
     // 폰 결과 페이지(이번 달 나감/아직)도 오늘 자료로 새로 만든다 — 실패해도 알림 확인 결과는 그대로
     try { if (bank.refreshPhoneStatus(status.bankOk)) log('폰 결과 한 장 만듦'); } catch (e) { log(`폰 결과 못 만듦 ${e.code || e.name}`); }
     log(`끝 (${r.code})`);

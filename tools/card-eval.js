@@ -22,7 +22,7 @@ function run(seeds) {
   let fa = 0, shops = 0; const why = {};
   for (const s of seeds) {
     const h = sim.household(s);
-    const hits = scoreCard(h, opts); fa += hits.length;
+    const hits = scoreCard(h, opts); fa += new Set(hits.map(x => x.date)).size; // 헛알림은 날짜로 묶어 '사건'으로 센다
     for (const x of hits) { const k = x.signals.filter(g => g !== 'new').join('+') || 'new'; why[k] = (why[k] || 0) + 1; }
     for (let m = 2; m <= 6; m++) shops += newShops(h, `2026-0${m}`, opts).items.length;
   }
@@ -30,9 +30,8 @@ function run(seeds) {
   for (const kind of sim.SCENES) {
     let alert = 0, list = 0, miss = 0;
     for (const s of seeds) for (let v = 0; v < 3; v++) {
-      const { txs, ids } = sim.withScene(s, kind, v);
-      const days = new Set(txs.filter(t => ids.includes(t.id)).map(t => t.date));
-      if (scoreCard(txs, opts).some(a => ids.includes(a.id) || days.has(a.date))) alert++;
+      const { txs, ids, must } = sim.withScene(s, kind, v);
+      if (scoreCard(txs, opts).some(a => must.includes(a.id))) alert++; // 그 거래 자체가 결과에 있어야(같은 날 다른 거래로는 안 침)
       else if (listed(txs, ids)) list++; else miss++;
     }
     row[kind] = [alert, list, miss];
@@ -52,11 +51,11 @@ if (process.argv.includes('--real')) {
   const s = require(path.join(__dirname, '..', 'server', '.data', 'store-production.json'));
   const isCard = a => Boolean(a && (a.type === 'credit' || /bilt|cardless/i.test(a.institution || '')));
   const tx = Object.values(s.tx).filter(t => isCard(s.accounts[t.accountId]));
-  const hits = scoreCard(tx, opts);
+  const hits = scoreCard(tx, opts), events = new Set(hits.map(h => h.date)).size;
   const d = tx.map(t => t.date).sort(), start = Date.parse(d[0]), end = Date.parse(d.at(-1)), mid = (start + 30 * 864e5 + end) / 2;
   const months = Math.max(0.01, (end - start) / 864e5 - 30) / 30.4;
   const first = hits.filter(h => Date.parse(h.date) < mid).length;
-  console.log(`대표 댁 카드: 거래 ${tx.length}건, 배운 뒤 ${months.toFixed(1)}달, 울림(사건) ${hits.length}건 (앞 절반 ${first} / 뒤 절반 ${hits.length - first}) = 한 달 ${(hits.length / months).toFixed(1)}건`);
+  console.log(`대표 댁 카드: 거래 ${tx.length}건, 배운 뒤 ${months.toFixed(1)}달, 울린 거래 ${hits.length}건 · 사건(날짜) ${events}건 (앞 절반 ${first} / 뒤 절반 ${hits.length - first}) = 한 달 ${(events / months).toFixed(1)}건`);
   const sig = {}; for (const h of hits) for (const k of h.signals) sig[k] = (sig[k] || 0) + 1;
   console.log('울린 신호 수:', JSON.stringify(sig));
   const ms = [...new Set(d.map(x => x.slice(0, 7)))];

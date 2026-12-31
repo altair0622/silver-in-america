@@ -5,7 +5,8 @@
  * 시험: tests/card-alerts.test.js · 재기: node tools/card-eval.js (지어낸 장면 + 대표 댁 카드 헛알림, 건수만)
  *
  * 두 층(지안 12-31 두 번째 판):
- *  A. 알림 scoreCard — 점수 합이 threshold(기본 2) 이상. 하루에 한 번만 센다(사건).
+ *  A. 알림 scoreCard — 점수 합이 threshold(기본 2) 이상인 거래를 모두 내보낸다. '하루 여러 번 긁힘'·'처음 곳 여럿' 묶음만 그날 한 건.
+ *     (지안 12-31: 하루 한 건만 내보내면 같은 날 뒤의 더 큰 사기가 가려진다.) 헛알림 '사건' 수는 재는 도구가 날짜로 묶어 센다.
  *  B. 목록 newShops — 이번 달 처음 본 가게를 모두(알림 없음). 사람이 "아는 곳이에요 / 모르겠어요"로 훑는다.
  *     $100~400 은 금액만으로 보통 장보기와 가를 수 없어서. 새로 생긴 매달 결제도 여기.
  *
@@ -37,7 +38,7 @@ function p95(xs) { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a 
 const usable = txs => txs.filter(t => t.amount > 0 && !t.pending).sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
 
 // txs: [{id, date, amount(+ 나감), name, merchant?, category?, pending?, iso_currency_code?}] — 카드 거래만.
-// 날짜순으로 흘려보내며 그때까지 알던 것만 쓴다. 돌려주는 것: 울린 거래 [{id, date, score, signals}] (하루에 한 건까지)
+// 날짜순으로 흘려보내며 그때까지 알던 것만 쓴다. 돌려주는 것: 울린 거래 [{id, date, score, signals}] — 걸린 거래 모두(묶음 신호만 그날 한 건)
 function scoreCard(txs, opts = {}) {
   const o = { ...CARD_DEFAULTS, ...opts };
   const list = usable(txs);
@@ -46,7 +47,7 @@ function scoreCard(txs, opts = {}) {
   const seen = new Map(), dupShops = new Set(); // 가게 → [{at, amount}], 전에 같은 값 두 번이 있던 가게
   const amounts = [], perDay = new Map(), smallNew = [], newAt = [];
   let maxDay = 0, curDay = '', clusterUntil = 0;
-  const out = [], rang = new Set();
+  const out = [], groupDays = new Set(); // 묶음 신호(burst·newCluster)가 이미 나온 날
   for (const t of list) {
     const at = Date.parse(t.date), k = key(t), past = seen.get(k) || [];
     if (t.date !== curDay) { if (curDay) maxDay = Math.max(maxDay, perDay.get(curDay) || 0); curDay = t.date; }
@@ -82,8 +83,12 @@ function scoreCard(txs, opts = {}) {
       if (isNew && RISKY.test(`${t.name} ${t.merchant || ''}`)) sig.risky = 2;
       if (t.iso_currency_code && t.iso_currency_code !== 'USD') sig.foreign = 1;
       const score = Object.values(sig).reduce((s, x) => s + x, 0);
-      // 하루 여러 번은 그날 한 번만, 그 밖에도 하루에 한 건까지(사건으로 센다)
-      if (score >= o.threshold && !rang.has(t.date)) { rang.add(t.date); out.push({ id: t.id, date: t.date, score, signals: Object.keys(sig) }); }
+      // 묶음 신호 없이도 걸리는 거래는 늘 내보낸다. 묶음 신호로만 걸리는 거래는 그날 첫 건만(같은 날 9번 긁혀도 한 줄)
+      const own = score - (sig.burst || 0) - (sig.newCluster || 0);
+      if (score >= o.threshold && (own >= o.threshold || !groupDays.has(t.date))) {
+        if (own < o.threshold) groupDays.add(t.date);
+        out.push({ id: t.id, date: t.date, score, signals: Object.keys(sig) });
+      }
     }
     if (dupNow) dupShops.add(k);
     if (isNew) { newAt.push({ at, amount: t.amount }); if (t.amount <= o.testMax) smallNew.push(at); }

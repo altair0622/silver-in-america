@@ -66,6 +66,10 @@ const SCENES = {
   trial1499: (add, r, at) => { add(at, 'MADEUP TRIAL APP', 1); add(at + 30, 'MADEUP TRIAL APP', 14.99); },
   usual300x2: (add, r, at) => { add(at, 'MADEUP GROCER', 300); add(at, 'MADEUP GROCER', 300); },
   newRecur: (add, r, at) => { add(at, 'MADEUP TRIAL CLUB', 29.99); add(at + 30, 'MADEUP TRIAL CLUB', 29.99); },
+  // 지안 재현(12-31 두 번째): 처음 곳 $170 뒤 같은 날 $1,900 — 뒤의 큰돈이 결과에 있어야 잡은 것
+  sameDayBig: (add, r, at) => { add(at, 'MADEUP STRANGE STORE', 170); return [add(at, 'MADEUP OTHER STRANGE', 1900)]; },
+  // 지안 장면: 늘 쓰던 가게의 큰돈(목록에도 안 나온다 — 못 잡는 것)
+  usual600: (add, r, at) => add(at, 'MADEUP GROCER', 600),
 };
 
 function withScene(seed, kind, variant) {
@@ -78,8 +82,10 @@ function withScene(seed, kind, variant) {
     const date = iso(START + (Math.floor(at / 30) * 30 + 12) * DAY);
     const old = base.find(t => t.name === 'MADEUP STREAM' && t.date === date);
     old.amount = Math.round(old.amount * (1.7 + r()) * 100) / 100; ids.push(old.id);
-  } else SCENES[kind](add, r, at);
-  return { txs: base, ids };
+    return { txs: base, ids, must: ids };
+  }
+  const must = SCENES[kind](add, r, at); // 장면이 '꼭 잡아야 할 거래'를 돌려주면 그것만으로 잡았다고 본다
+  return { txs: base, ids, must: Array.isArray(must) ? must : ids };
 }
 
 module.exports = { household, withScene, SCENES: Object.keys(SCENES), DAYS, START };

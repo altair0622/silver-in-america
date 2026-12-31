@@ -8,16 +8,17 @@ const CHECK = Array.from({ length: 20 }, (_, i) => i + 21); // 확인용 집(기
 
 test('보통 살림(여행·선물철·가구·병원·같은 값 점심·게임 결제): 헛알림 사건이 한 집 한 달 1건 아래', () => {
   let n = 0;
-  for (const s of CHECK) n += scoreCard(sim.household(s)).length;
+  for (const s of CHECK) n += new Set(scoreCard(sim.household(s)).map(a => a.date)).size; // 날짜로 묶은 사건
   assert.ok(n / CHECK.length / ((sim.DAYS - 30) / 30.4) < 1, String(n));
 });
 
-for (const kind of ['cardTest', 'dup', 'priceJump', 'risky', 'new700', 'new1200', 'test450', 'test1x5d', 'trial49', 'usual300x2'])
+for (const kind of ['cardTest', 'dup', 'priceJump', 'risky', 'new700', 'new1200', 'test450', 'test1x5d', 'trial49', 'usual300x2', 'sameDayBig'])
   test(`사기 장면 ${kind}: 확인용 집에서 알림으로 다 잡는다`, () => {
     for (const s of CHECK) {
-      const { txs, ids } = sim.withScene(s, kind, 0);
-      const days = new Set(txs.filter(t => ids.includes(t.id)).map(t => t.date));
-      assert.ok(scoreCard(txs).some(a => ids.includes(a.id) || days.has(a.date)), `${kind} 집 ${s}`);
+      for (let v = 0; v < 3; v++) {
+        const { txs, must } = sim.withScene(s, kind, v);
+        assert.ok(scoreCard(txs).some(a => must.includes(a.id)), `${kind} 집 ${s}-${v}`); // 그 거래 자체가 결과에
+      }
     }
   });
 
@@ -76,4 +77,21 @@ test('쉬운 말: 금액 없이, 처음 보는 가게는 다른 이유가 있으
   const t = cardReasonText(['new', 'cardTest']);
   assert.equal(t.length, 1);
   assert.ok(!/\$|\d/.test(t.join('')));
+});
+
+test('같은 날 두 번째가 더 큰돈이어도 가려지지 않는다(지안 12-31 재현): 처음 곳 $170 뒤 $1,900 — 둘 다 결과에', () => {
+  const txs = filler();
+  for (let i = 1; i <= 20; i++) txs.push(day(`02-${String(i).padStart(2, '0')}`, 'MADEUP GROCER', 30 + i));
+  txs.push(day('03-05', 'MADEUP STRANGE STORE', 170), day('03-05', 'MADEUP OTHER STRANGE', 1900));
+  const got = scoreCard(txs).filter(a => a.date === '2026-03-05').map(a => a.id);
+  assert.ok(got.includes('MADEUP OTHER STRANGE-03-05-1900'), JSON.stringify(got));
+});
+
+test('늦게 들어온 같은 날 거래도 따로 결과에 나온다(앞서 본 것과 id 가 다르면 새로 울릴 수 있게)', () => {
+  const base = filler();
+  for (let i = 1; i <= 20; i++) base.push(day(`02-${String(i).padStart(2, '0')}`, 'MADEUP GROCER', 30 + i));
+  const first = scoreCard([...base, day('03-05', 'MADEUP STRANGE STORE', 900)]).filter(a => a.date === '2026-03-05').map(a => a.id);
+  const later = scoreCard([...base, day('03-05', 'MADEUP STRANGE STORE', 900), day('03-05', 'MADEUP OTHER STRANGE', 1900)]).filter(a => a.date === '2026-03-05').map(a => a.id);
+  assert.deepStrictEqual(first, ['MADEUP STRANGE STORE-03-05-900']);
+  assert.ok(later.includes('MADEUP OTHER STRANGE-03-05-1900') && later.includes('MADEUP STRANGE STORE-03-05-900'));
 });
