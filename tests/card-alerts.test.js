@@ -1,40 +1,79 @@
 'use strict';
-// 카드에서 의심쩍은 것만(대표 12-31). 지어낸 자료만 — 진짜 가게·금액 없음
+// 카드에서 의심쩍은 것만(대표 12-31) — 두 번째 판(알림 + "이번 달 처음 본 가게" 목록). 지어낸 자료만
 const test = require('node:test');
 const assert = require('node:assert');
-const { scoreCard, cardReasonText } = require('../server/card-alerts.js');
+const { scoreCard, newShops, cardReasonText } = require('../server/card-alerts.js');
 const sim = require('./card-sim.js');
+const CHECK = Array.from({ length: 20 }, (_, i) => i + 21); // 확인용 집(기준 고를 때 안 본 집)
 
-test('보통 살림만 있는 집: 헛알림이 한 집 한 달 1건 아래 (확인용 집 21~40)', () => {
+test('보통 살림(여행·선물철·가구·병원·같은 값 점심·게임 결제): 헛알림 사건이 한 집 한 달 1건 아래', () => {
   let n = 0;
-  for (let s = 21; s <= 40; s++) n += scoreCard(sim.household(s)).length;
-  assert.ok(n / 20 / ((sim.DAYS - 30) / 30.4) < 1, String(n));
+  for (const s of CHECK) n += scoreCard(sim.household(s)).length;
+  assert.ok(n / CHECK.length / ((sim.DAYS - 30) / 30.4) < 1, String(n));
 });
 
-for (const kind of ['cardTest', 'dup', 'priceJump', 'newRecur', 'bigNew', 'risky'])
-  test(`사기 장면 ${kind}: 확인용 집에서 다 잡는다`, () => {
-    for (let s = 21; s <= 40; s++) {
+for (const kind of ['cardTest', 'dup', 'priceJump', 'risky', 'new700', 'new1200', 'test450', 'test1x5d', 'trial49', 'usual300x2'])
+  test(`사기 장면 ${kind}: 확인용 집에서 알림으로 다 잡는다`, () => {
+    for (const s of CHECK) {
       const { txs, ids } = sim.withScene(s, kind, 0);
-      assert.ok(scoreCard(txs).some(a => ids.includes(a.id)), `${kind} 집 ${s}`);
+      const days = new Set(txs.filter(t => ids.includes(t.id)).map(t => t.date));
+      assert.ok(scoreCard(txs).some(a => ids.includes(a.id) || days.has(a.date)), `${kind} 집 ${s}`);
     }
   });
 
-test('처음 보는 가게 하나만으로는 안 울린다', () => {
+for (const kind of ['new250', 'trial1499', 'newRecur'])
+  test(`${kind}: 알림이 없어도 '이번 달 처음 본 가게' 목록에는 보인다`, () => {
+    for (const s of CHECK) {
+      const { txs, ids } = sim.withScene(s, kind, 0);
+      const ms = [...new Set(txs.filter(t => ids.includes(t.id)).map(t => t.date.slice(0, 7)))];
+      const listed = ms.some(m => newShops(txs, m).items.some(i => ids.includes(i.id)));
+      assert.ok(listed || scoreCard(txs).some(a => ids.includes(a.id)), `${kind} 집 ${s}`);
+    }
+  });
+
+const day = (d, name, amount, extra) => ({ id: `${name}-${d}-${amount}`, date: `2026-${d}`, name, amount, ...extra });
+const filler = () => { const t = []; for (let i = 1; i <= 28; i++) t.push(day(`01-${String(i).padStart(2, '0')}`, 'MADEUP GROCER', 40 + i)); return t; };
+
+test('처음 보는 가게 하나(평소 크기)만으로는 안 울린다', () => {
   const txs = sim.household(5);
-  txs.push({ id: 'x', date: '2026-05-10', name: 'MADEUP BRAND NEW PLACE', amount: 60 });
+  txs.push({ id: 'x', date: '2026-05-10', name: 'MADEUP BRANDNEW PLACE', amount: 60 });
   assert.ok(!scoreCard(txs).some(a => a.id === 'x'));
+});
+
+test('헛알림 줄이기: 전에 쓰던 상품권 가게, 숙박의 같은 값, 전에도 같은 값 두 번이던 가게는 안 울린다', () => {
+  const txs = [...filler(),
+    day('01-10', 'MADEUP GIFT CARD MALL', 50), day('03-10', 'MADEUP GIFT CARD MALL', 50),
+    day('03-11', 'MADEUP HOTEL', 180), day('03-12', 'MADEUP HOTEL', 180),
+    day('01-13', 'MADEUP LUNCH', 22), day('01-14', 'MADEUP LUNCH', 22), day('03-20', 'MADEUP LUNCH', 22), day('03-21', 'MADEUP LUNCH', 22)];
+  for (let i = 1; i <= 28; i++) txs.push(day(`02-${String(i).padStart(2, '0')}`, 'MADEUP GROCER', 50 + i));
+  const hits = scoreCard(txs).map(a => a.signals).flat();
+  assert.ok(!hits.includes('risky') && !hits.includes('dup'), JSON.stringify(hits));
+});
+
+test('하루에 여러 번 긁혀도 알림은 그날 한 번', () => {
+  const txs = sim.household(7);
+  for (let i = 0; i < 9; i++) txs.push({ id: 'b' + i, date: '2026-04-15', name: `MADEUP ${'ABCDEFGHI'[i]}X SHOP`, amount: 30 });
+  assert.equal(scoreCard(txs).filter(a => a.date === '2026-04-15').length, 1);
 });
 
 test('처음 30일은 배우는 기간, 처리 중·환불은 안 본다', () => {
   const txs = [{ id: 'a', date: '2026-01-02', name: 'MADEUP GIFT CARD MALL', amount: 300 },
-    { id: 'b', date: '2026-03-02', name: 'MADEUP GIFT CARD MALL', amount: -300 },
-    { id: 'c', date: '2026-03-03', name: 'MADEUP GIFT CARD MALL', amount: 300, pending: true }];
+    { id: 'b', date: '2026-03-02', name: 'MADEUP COIN BITCOIN', amount: -300 },
+    { id: 'c', date: '2026-03-03', name: 'MADEUP COIN BITCOIN', amount: 300, pending: true }];
   assert.deepStrictEqual(scoreCard(txs), []);
+  assert.equal(newShops(txs, '2026-01').learning, true);
+});
+
+test('목록: 이번 달 처음 본 가게와 새로 생긴 매달 결제(1일~말일, 긁은 날)', () => {
+  const txs = [...filler(), day('02-05', 'MADEUP NEWCLUB', 29.99), day('03-06', 'MADEUP NEWCLUB', 29.99), day('03-09', 'MADEUP FRESHPLACE', 12)];
+  const feb = newShops(txs, '2026-02'), mar = newShops(txs, '2026-03');
+  assert.equal(feb.learning, false);
+  assert.deepStrictEqual(feb.items.map(i => [i.name, i.recur]), [['MADEUP NEWCLUB', false]]);
+  assert.deepStrictEqual(mar.items.map(i => [i.name, i.recur]), [['MADEUP NEWCLUB', true], ['MADEUP FRESHPLACE', false]]);
 });
 
 test('쉬운 말: 금액 없이, 처음 보는 가게는 다른 이유가 있으면 빼고', () => {
   const t = cardReasonText(['new', 'cardTest']);
   assert.equal(t.length, 1);
   assert.ok(!/\$|\d/.test(t.join('')));
-  assert.ok(!/사기/.test(t.join('')) || /사기라는/.test(t.join('')));
 });

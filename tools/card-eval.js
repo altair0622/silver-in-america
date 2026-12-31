@@ -2,36 +2,50 @@
 /*
  * 카드 신호 재기 — 건수만 찍는다(금액·가게·날짜 없음).
  *   node tools/card-eval.js            지어낸 집 40곳: 1~20 은 기준 고르기용, 21~40 은 확인용(따로 센다)
- *   node tools/card-eval.js --real     + 대표 댁 카드 기록에 대면 한 달 몇 건(앞 절반/뒤 절반 나눠). 자료는 저장소 밖, 결과는 건수만
+ *   node tools/card-eval.js --real     + 대표 댁 카드 기록에 대면 한 달 몇 건(앞 절반/뒤 절반). 자료는 저장소 밖, 결과는 건수만
  *   --threshold 2.5 처럼 기준을 바꿔 볼 수 있다.
- * 지어낸 자료로 맞춘 숫자는 진짜 실력이 아니다(규칙 만든 사람이 장면도 만들었다).
+ * 장면마다 세 칸: 알림으로 잡음 / 알림은 없지만 "이번 달 처음 본 가게" 목록에는 보임 / 둘 다 놓침.
+ * 헛알림은 사건 수(하루 한 번)로 센다. 지어낸 자료로 맞춘 숫자는 진짜 실력이 아니다.
  */
-const { scoreCard } = require('../server/card-alerts.js');
+const { scoreCard, newShops } = require('../server/card-alerts.js');
 const sim = require('../tests/card-sim.js');
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > 0 ? Number(process.argv[i + 1]) : d; };
 const opts = { threshold: arg('--threshold', 2) };
 const MONTHS = (sim.DAYS - 30) / 30.4; // 처음 30일은 배우는 기간이라 안 울림
 
+function listed(txs, ids) {
+  const want = txs.filter(t => ids.includes(t.id));
+  const months = [...new Set(want.map(t => t.date.slice(0, 7)))];
+  return months.some(m => newShops(txs, m, opts).items.some(i => ids.includes(i.id)));
+}
 function run(seeds) {
-  const row = { false: 0 };
-  for (const s of seeds) row.false += scoreCard(sim.household(s), opts).length;
-  row.perMonth = row.false / seeds.length / MONTHS;
+  let fa = 0, shops = 0; const why = {};
+  for (const s of seeds) {
+    const h = sim.household(s);
+    const hits = scoreCard(h, opts); fa += hits.length;
+    for (const x of hits) { const k = x.signals.filter(g => g !== 'new').join('+') || 'new'; why[k] = (why[k] || 0) + 1; }
+    for (let m = 2; m <= 6; m++) shops += newShops(h, `2026-0${m}`, opts).items.length;
+  }
+  const row = { perMonth: fa / seeds.length / MONTHS, shopsPerMonth: shops / seeds.length / 5, why };
   for (const kind of sim.SCENES) {
-    let hit = 0, n = 0;
+    let alert = 0, list = 0, miss = 0;
     for (const s of seeds) for (let v = 0; v < 3; v++) {
-      const { txs, ids } = sim.withScene(s, kind, v); n++;
-      if (scoreCard(txs, opts).some(a => ids.includes(a.id))) hit++;
+      const { txs, ids } = sim.withScene(s, kind, v);
+      const days = new Set(txs.filter(t => ids.includes(t.id)).map(t => t.date));
+      if (scoreCard(txs, opts).some(a => ids.includes(a.id) || days.has(a.date))) alert++;
+      else if (listed(txs, ids)) list++; else miss++;
     }
-    row[kind] = `${hit}/${n}`;
+    row[kind] = [alert, list, miss];
   }
   return row;
 }
 const tune = run(Array.from({ length: 20 }, (_, i) => i + 1));
 const check = run(Array.from({ length: 20 }, (_, i) => i + 21));
-console.log(`기준 ${opts.threshold} (지어낸 자료 — 진짜 실력 아님)`);
-console.log('묶음      헛알림/집/달  ' + sim.SCENES.join('  '));
-for (const [nm, r] of [['고르기용', tune], ['확인용', check]])
-  console.log(`${nm.padEnd(8)}  ${r.perMonth.toFixed(2).padStart(10)}    ` + sim.SCENES.map(k => r[k]).join('  '));
+console.log(`기준 ${opts.threshold} (지어낸 자료 — 진짜 실력 아님). 장면 칸: 알림/목록만/놓침 (60번 가운데)`);
+console.log(`헛알림(사건)/집/달: 고르기용 ${tune.perMonth.toFixed(2)} · 확인용 ${check.perMonth.toFixed(2)}`);
+console.log(`처음 본 가게 목록/집/달: 고르기용 ${tune.shopsPerMonth.toFixed(1)} · 확인용 ${check.shopsPerMonth.toFixed(1)}`);
+console.log('헛알림 까닭(확인용):', JSON.stringify(check.why));
+for (const k of sim.SCENES) console.log(`${k.padEnd(11)} 고르기 ${tune[k].join('/').padEnd(9)} 확인 ${check[k].join('/')}`);
 
 if (process.argv.includes('--real')) {
   const path = require('path');
@@ -42,7 +56,9 @@ if (process.argv.includes('--real')) {
   const d = tx.map(t => t.date).sort(), start = Date.parse(d[0]), end = Date.parse(d.at(-1)), mid = (start + 30 * 864e5 + end) / 2;
   const months = Math.max(0.01, (end - start) / 864e5 - 30) / 30.4;
   const first = hits.filter(h => Date.parse(h.date) < mid).length;
-  console.log(`대표 댁 카드: 거래 ${tx.length}건, 배운 뒤 ${months.toFixed(1)}달, 울림 ${hits.length}건 (앞 절반 ${first} / 뒤 절반 ${hits.length - first}) = 한 달 ${(hits.length / months).toFixed(1)}건`);
+  console.log(`대표 댁 카드: 거래 ${tx.length}건, 배운 뒤 ${months.toFixed(1)}달, 울림(사건) ${hits.length}건 (앞 절반 ${first} / 뒤 절반 ${hits.length - first}) = 한 달 ${(hits.length / months).toFixed(1)}건`);
   const sig = {}; for (const h of hits) for (const k of h.signals) sig[k] = (sig[k] || 0) + 1;
   console.log('울린 신호 수:', JSON.stringify(sig));
+  const ms = [...new Set(d.map(x => x.slice(0, 7)))];
+  console.log('달마다 처음 본 가게 수:', ms.map(m => { const r = newShops(tx, m, opts); return r.learning ? '배우는 중' : r.items.length; }).join(', '));
 }
