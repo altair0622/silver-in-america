@@ -12,7 +12,9 @@
  *
  * A 의 신호(점수):
  *  new        처음 보는 가게                                            0.5
- *  bigNew     처음 보는 가게이면서 평소(95번째 백분위)의 2.5배·$150 넘음     2  — 혼자서 울림
+ *  bigNew     처음 보는 가게 $500 이상(배운 거래 수·평소와 상관없이, 통장 규칙과 같은 값) 또는 평소의 2.5배·$150 넘음  2  — 혼자서 울림
+ *  knownBig   늘 쓰던 가게인데 그 가게 지금까지 최고의 3배이면서 $500 이상   2
+ *  ('평소' = 매달 되풀이되는 가게를 뺀 금액의 95번째 백분위. 큰 정기 결제가 기준을 끌어올려 귀가 먹던 것을 막는다 — 지안 12-31)
  *  big        아는 가게인데 평소의 3배·$150 넘음 / 6배·$500 넘음             1 / 2
  *  burst      하루에 여러 번(4번↑, 그 집 하루 최다+2↑) / 6번↑ — 그날 한 번만  1.5 / 2
  *  newCluster 이틀 안에 처음 보는 가게 셋 이상, 합이 평소의 2배·$150 넘음   2
@@ -25,7 +27,7 @@
  * 못 보는 것: 시각이 없어 '몇 분 안에'는 하루 단위로만, 위치가 없어 '평소와 먼 곳'은 못 봄, 은행이 아직 안 보낸 거래.
  */
 const DAY = 864e5;
-const CARD_DEFAULTS = { threshold: 2, warmupDays: 30, newTimes: 2.5, newMin: 150, bigTimes: 3, bigMin: 150, hugeTimes: 6, hugeMin: 500,
+const CARD_DEFAULTS = { threshold: 2, warmupDays: 30, newAlways: 500, knownTimes: 3, knownMin: 500, base: 'norecur', medTimes: 8, newTimes: 2.5, newMin: 150, bigTimes: 3, bigMin: 150, hugeTimes: 6, hugeMin: 500,
   burstN: 4, burstHuge: 6, testMax: 5, testBig: 50, testDays: 7, trialDays: 35, trialRise: 20, dupMin: 20, dupDays: 2,
   clusterN: 3, clusterDays: 2, clusterTimes: 2, clusterMin: 150, jump: 0.25, jumpHigh: 0.6, recurMin: 5 };
 const RISKY = /gift ?card|vanilla (visa|gift)|razer gold|\bsteam\b|coinbase|crypto|bitcoin|\bbtc\b|kraken|binance|western union|moneygram|\bremitly\b|\bwire (transfer|out)\b/i;
@@ -34,6 +36,7 @@ const NOISE = new Set(['ach', 'pmt', 'payment', 'web', 'pymt', 'ppd', 'id', 'the
 const words = s => String(s || '').toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w && !NOISE.has(w));
 const key = t => words(t.merchant || t.name).slice(0, 2).join(' ') || '(이름 없음)';
 const near = (a, b) => Math.abs(a - b) < 0.005;
+function median(xs) { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }
 function p95(xs) { if (!xs.length) return 0; const s = [...xs].sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.floor(s.length * 0.95))]; }
 const usable = txs => txs.filter(t => t.amount > 0 && !t.pending).sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
 
@@ -45,7 +48,8 @@ function scoreCard(txs, opts = {}) {
   if (!list.length) return [];
   const start = Date.parse(list[0].date);
   const seen = new Map(), dupShops = new Set(); // 가게 → [{at, amount}], 전에 같은 값 두 번이 있던 가게
-  const amounts = [], perDay = new Map(), smallNew = [], newAt = [];
+  const amounts = [], perDay = new Map(), smallNew = [], newAt = [], recur = new Set(); // recur: 매달 되풀이되는 가게(평소에서 뺌)
+  let plain = []; // 되풀이 가게를 뺀 금액
   let maxDay = 0, curDay = '', clusterUntil = 0;
   const out = [], groupDays = new Set(); // 묶음 신호(burst·newCluster)가 이미 나온 날
   for (const t of list) {
@@ -55,14 +59,21 @@ function scoreCard(txs, opts = {}) {
     perDay.set(t.date, today);
     const isNew = !past.length;
     const dupNow = t.amount >= o.dupMin && past.some(p => near(p.amount, t.amount) && at - p.at <= o.dupDays * DAY);
-    if (at - start >= o.warmupDays * DAY) {
-      const sig = {}, base = p95(amounts), known = amounts.length >= 20;
+    const warm = at - start >= o.warmupDays * DAY;
+    // 금액만으로 늘 울리는 것: 배우는 기간·거래 수와 상관없이(거의 안 쓰는 카드가 도둑맞을 때를 놓치지 않게)
+    const always = {};
+    if (isNew && t.amount >= o.newAlways) always.bigNew = 2;
+    if (!isNew && t.amount >= Math.max(o.knownMin, o.knownTimes * Math.max(...past.map(p => p.amount)))) always.knownBig = 2;
+    if (warm || Object.keys(always).length) {
+      const sig = { ...always }, base = o.base === 'median' ? median(amounts) * o.medTimes / o.newTimes : p95(o.base === 'p95' ? amounts : plain.map(x => x.amount)), known = warm && amounts.length >= 20;
       if (isNew) sig.new = 0.5;
-      if (known && isNew && t.amount >= Math.max(o.newMin, base * o.newTimes)) sig.bigNew = 2;
-      else if (known && !isNew) {
+      if (sig.bigNew || sig.knownBig || !warm) { /* 이미 큰돈 신호 — 아래 상대 규칙은 건너뜀 */ }
+      else if (known && isNew && t.amount >= Math.max(o.newMin, base * o.newTimes)) sig.bigNew = 2;
+      else if (known && !isNew && !past.some(p => Math.abs(p.amount - t.amount) <= p.amount * 0.1)) { // 그 가게에 전에도 비슷한 돈이 나갔으면 평소 일
         if (t.amount >= Math.max(o.hugeMin, base * o.hugeTimes)) sig.big = 2;
         else if (t.amount >= Math.max(o.bigMin, base * o.bigTimes)) sig.big = 1;
       }
+      if (warm) {
       if (today >= o.burstN && today >= maxDay + 2) sig.burst = today >= o.burstHuge ? 2 : 1.5;
       if (isNew) {
         const win = newAt.filter(n => at - n.at <= o.clusterDays * DAY);
@@ -82,6 +93,7 @@ function scoreCard(txs, opts = {}) {
       }
       if (isNew && RISKY.test(`${t.name} ${t.merchant || ''}`)) sig.risky = 2;
       if (t.iso_currency_code && t.iso_currency_code !== 'USD') sig.foreign = 1;
+      }
       const score = Object.values(sig).reduce((s, x) => s + x, 0);
       // 묶음 신호 없이도 걸리는 거래는 늘 내보낸다. 묶음 신호로만 걸리는 거래는 그날 첫 건만(같은 날 9번 긁혀도 한 줄)
       const own = score - (sig.burst || 0) - (sig.newCluster || 0);
@@ -94,6 +106,11 @@ function scoreCard(txs, opts = {}) {
     if (isNew) { newAt.push({ at, amount: t.amount }); if (t.amount <= o.testMax) smallNew.push(at); }
     past.push({ at, amount: t.amount }); seen.set(k, past);
     amounts.push(t.amount);
+    if (!recur.has(k) && past.length >= 2) {
+      const [a, b] = past.slice(-2), gap = b.at - a.at;
+      if (gap >= 25 * DAY && gap <= 35 * DAY && Math.abs(b.amount - a.amount) <= Math.max(a.amount * 0.1, 1)) { recur.add(k); plain = plain.filter(x => x.k !== k); }
+    }
+    if (!recur.has(k)) plain.push({ k, amount: t.amount });
   }
   return out;
 }

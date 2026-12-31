@@ -87,6 +87,8 @@ async function runDaily(d) {
     d.save(state);
   }
 
+  // 귀 확인(지안 12-31): 통장·카드마다 지어낸 처음 가게 $500·$1,000 을 메모리에서만 얹어 울리는지. 울림 여부·건수만 남긴다
+  const deaf = earCheck(d, state);
   if (!bankOk && state.failNotified !== d.today) {
     if (await push(FAIL_MESSAGE, '확인 못 함')) { state.failNotified = d.today; d.save(state); }
   }
@@ -99,7 +101,29 @@ async function runDaily(d) {
   if (!noPhone && !d.phones()) { noPhone = true; d.log('알림 받을 폰이 없음(등록이 사라짐)'); }
 
   const code = noPhone ? 3 : !sendOk ? 2 : !bankOk ? 1 : 0;
-  return { code, state, status: { date: d.today, code, bankOk, phones: d.phones(), alerted } };
+  return { code, state, status: { date: d.today, code, bankOk, phones: d.phones(), alerted, deaf } };
+}
+
+// 귀가 먹지 않았나: 진짜 자료에 가짜 거래를 메모리에서만 더해 규칙에 넣어 본다(저장·알림 없음). 안 울린 곳 수를 돌려준다
+const EAR = [500, 1000];
+function earCheck(d, state) {
+  const all = d.transactions().filter(t => !t.pending);
+  const fake = (acc, v, card) => ({ id: `ear-${acc}-${v}`, accountId: acc, date: d.today, name: 'ZZEARCHECK QQPLACE', merchant: '', amount: v, pending: false, credit: card });
+  let n = 0, miss = 0;
+  for (const card of [false, true]) {
+    const txs = all.filter(t => !!t.credit === card);
+    for (const acc of new Set(txs.map(t => t.accountId))) {
+      for (const v of EAR) {
+        n++;
+        const f = fake(acc, v, card);
+        const rang = card ? C.scoreCard([...txs.filter(t => t.accountId === acc), f]).some(h => h.id === f.id)
+          : A.findUnusual([...txs, f], { ownNames: state.ownNames }).some(h => h.id === f.id);
+        if (!rang) miss++;
+      }
+    }
+  }
+  d.log(miss ? `!! 귀 확인 실패: 처음 가게 큰돈을 얹었는데 ${n}번 중 ${miss}번 안 울림 — 규칙을 봐야 함` : `귀 확인: 통장·카드에 처음 가게 큰돈을 얹으면 ${n}번 모두 울림`);
+  return miss;
 }
 
 // 카드: 처음 보는 카드(또는 처음 켠 날)는 지금까지 거래를 '본 것'으로만. 점수는 그 카드 전체 기록으로 매기고, 새 거래만 알린다

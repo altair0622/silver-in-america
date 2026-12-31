@@ -107,3 +107,13 @@ test('카드: 알림을 못 보냈으면 다음에 다시', async () => {
   await runDaily(w); w.ok = true; await runDaily(w);
   assert.deepEqual(w.sent, ['카드에 평소와 다른 결제가 1건 있어요']);
 });
+
+test('귀 확인: 통장·카드마다 처음 가게 큰돈을 메모리에서만 얹어 울리는지 기록에 한 줄, 저장·알림은 없음', async () => {
+  const w = world({ list: [...base, ...cardBase()] });
+  const r = await runDaily(w);
+  assert.equal(r.status.deaf, 0);
+  assert.ok(w.logs.some(l => /^귀 확인: .* 4번 모두 울림/.test(l)), w.logs.join('\n'));
+  assert.deepEqual(w.sent, []);
+  assert.ok(!/ear-|EARCHECK/.test(w.saved || ''));
+  assert.ok(!w.logs.some(l => /\$|\d+\.\d\d|EARCHECK/.test(l)));
+});

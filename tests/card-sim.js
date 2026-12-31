@@ -18,7 +18,7 @@ function household(seed) {
   const add = (d, name, amount) => txs.push({ id: `s${seed}-${n++}`, date: iso(START + d * DAY), name, amount });
   const groceries = ['MADEUP GROCER', 'MADEUP MARKET'], dining = ['MADEUP DINER', 'MADEUP NOODLE', 'MADEUP CAFE', 'MADEUP PIZZA'];
   const subs = [['MADEUP STREAM', amt(9, 18)], ['MADEUP PHONE CO', amt(40, 80)]];
-  const lunch = amt(20, 26), game = [19.99, 24.99][seed % 2];
+  const bigBill = amt(1200, 2500), lunch = amt(20, 26), game = [19.99, 24.99][seed % 2];
   // 한 번씩 있는 보통 일: 여행, 선물철, 가구, 병원
   const trip = 60 + Math.floor(r() * 100), gifts = 40 + Math.floor(r() * 120), furniture = seed % 2 ? 40 + Math.floor(r() * 130) : -1, clinic = 35 + Math.floor(r() * 140);
   for (let d = 0; d < DAYS; d++) {
@@ -32,6 +32,7 @@ function household(seed) {
     if (seed % 3 !== 2 && r() < 2 / 7) { add(d, 'MADEUP LUNCH SPOT', lunch); if (r() < 0.3) add(d + 1, 'MADEUP LUNCH SPOT', lunch); } // 같은 값 점심
     if (seed % 4 === 1 && r() < 1.5 / 7) add(d, 'MADEUP GAME STORE', game); // 게임 결제 되풀이
     if (d % 30 === 12) for (const [nm, a] of subs) add(d, nm, a);
+    if (seed % 4 === 3 && d % 30 === 5) add(d, 'MADEUP RENT CO', bigBill); // 큰 정기 결제(대표 댁처럼 — 평소 기준을 끌어올리던 것, 지안 12-31)
     if (seed % 3 === 0 && d >= 60 && d % 30 === 20) add(d, 'MADEUP NEW GYM', 35); // 진짜로 새 매달 결제
     if (d === trip) { // 여행: 비행기, 호텔 밤마다 같은 값, 그 도시 처음 보는 식당들
       add(d, 'MADEUP AIRLINE', amt(250, 700));
@@ -70,6 +71,8 @@ const SCENES = {
   sameDayBig: (add, r, at) => { add(at, 'MADEUP STRANGE STORE', 170); return [add(at, 'MADEUP OTHER STRANGE', 1900)]; },
   // 지안 장면: 늘 쓰던 가게의 큰돈(목록에도 안 나온다 — 못 잡는 것)
   usual600: (add, r, at) => add(at, 'MADEUP GROCER', 600),
+  new500: (add, r, at) => add(at, 'MADEUP STRANGE STORE', 500),
+  new900: (add, r, at) => add(at, 'MADEUP STRANGE STORE', 900),
 };
 
 function withScene(seed, kind, variant) {

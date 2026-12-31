@@ -95,3 +95,25 @@ test('늦게 들어온 같은 날 거래도 따로 결과에 나온다(앞서 �
   assert.deepStrictEqual(first, ['MADEUP STRANGE STORE-03-05-900']);
   assert.ok(later.includes('MADEUP OTHER STRANGE-03-05-1900') && later.includes('MADEUP STRANGE STORE-03-05-900'));
 });
+
+// 귀가 먹지 않게(지안 12-31): 거래가 적은 카드, 큰 정기 결제가 있는 카드, 오래 안 쓴 카드에서도 처음 가게 $900 이 울린다
+const hit900 = (txs, date) => scoreCard([...txs, { id: 'big900', date, name: 'MADEUP STRANGE STORE', amount: 900 }]).some(a => a.id === 'big900');
+test('거래 5건뿐인 카드: 처음 가게 $900 울림', () => {
+  const txs = [1, 3, 5, 7, 9].map(i => day(`01-0${i}`, `MADEUP SHOP ${'ABCDE'[(i - 1) / 2]}X`, 20 + i));
+  assert.ok(hit900(txs, '2026-01-12'));
+});
+test('큰 정기 결제가 있는 카드: 처음 가게 $900 울림, 정기 결제 자체는 안 울림', () => {
+  const txs = filler();
+  for (const m of ['01', '02', '03', '04']) txs.push(day(`${m}-05`, 'MADEUP RENT CO', 2400));
+  for (let i = 1; i <= 25; i++) txs.push(day(`02-${String(i).padStart(2, '0')}`, 'MADEUP GROCER', 30 + i));
+  assert.ok(hit900(txs, '2026-04-10'));
+  assert.ok(!scoreCard(txs).some(a => a.id.startsWith('MADEUP RENT CO') && a.date > '2026-01-05')); // 첫 달은 처음 가게 $500↑이라 울림(실제로는 기준점이 덮음), 그 뒤 달은 안 울림
+});
+test('오래 안 쓴 카드: 반년 뒤 처음 가게 $900 울림', () => {
+  assert.ok(hit900(filler(), '2026-07-20'));
+});
+test('늘 쓰던 가게 큰돈: 그 가게 최고의 3배이면서 $500 이상이면 울림, 아니면 안 울림', () => {
+  const txs = filler();
+  const got = x => scoreCard([...txs, day('03-01', 'MADEUP GROCER', x)]).some(a => a.id === `MADEUP GROCER-03-01-${x}`);
+  assert.ok(got(600)); assert.ok(!got(480));
+});
