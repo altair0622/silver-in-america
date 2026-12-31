@@ -26,17 +26,17 @@
 .pick { max-width:1240px; margin:0 auto; padding:0 16px 30px; color:var(--muted); }
 </style></head><body>
 <div class="top"><h1>카드 화면 예시 세 가지</h1>
-<p class="cap">이름과 숫자는 모두 지어낸 것입니다 · 데빗 = 통장에서 바로 나가는 카드(파랑), 신용카드 = 다음 달에 갚는 카드(보라) · "한도"는 그 집이 정한 한 달 기준(카드 회사 한도가 아님)</p></div>
+<p class="cap">이름과 숫자는 모두 지어낸 것입니다 · 데빗 = 통장(파랑) — 은행은 데빗카드를 따로 알려 주지 않고, 데빗카드로 쓴 돈이 통장 거래 안에 섞여 와요. 그래서 통장마다 "가게에서 쓴 돈"(공과금·이체 빼고)으로 보여요. 끝자리도 카드가 아니라 통장 끝자리. 신용카드 = 다음 달에 갚는 카드(보라) · "한도"는 그 집이 정한 한 달 기준(카드 회사 한도가 아님)</p></div>
 <div class="row">
 
-<div class="col"><p class="lab">A. 카드 목록<small>데빗 먼저, 카드마다 한 줄씩. 한도 대비 막대</small></p><div class="ph">
+<div class="col"><p class="lab">A. 카드 목록<small>통장(데빗) 먼저, 통장·카드마다 한 줄씩. 한도 대비 막대</small></p><div class="ph">
 <h2>아버님 댁 · 카드</h2><p class="sub">1월 20일까지 · 오늘 아침 9시 기준</p>
 <p class="muted" style="margin:0">이번 달 오늘까지 쓴 돈</p><p class="big">$1,284</p>
-<p class="sec">통장에서 바로 나가는 카드 <small>(데빗)</small></p>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 은행 데빗</span><span class="l4">끝 1111</span></div>
+<p class="sec">통장에서 바로 나간 돈 <small>(데빗카드로 가게에서 쓴 돈 — 공과금·이체 빼고)</small></p>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 은행 통장</span><span class="l4">끝 1111</span></div>
 <div class="bar"><i style="width:72%;background:var(--debit)" class="end"></i></div>
 <div class="line"><b>$648 썼어요</b><span class="muted">한도 $900 · <span class="ok">$252 남음</span></span></div></div>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 신협 데빗</span><span class="l4">끝 2222</span></div>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 신협 통장</span><span class="l4">끝 2222</span></div>
 <div class="bar"><i style="width:96%;background:#e0a000" class="end"></i></div>
 <div class="line"><b>$288 썼어요</b><span class="muted">한도 $300 · <span class="warn">$12 남음</span></span></div></div>
 <p class="sec">다음 달에 갚는 카드 <small>(신용카드)</small></p>
@@ -46,34 +46,34 @@
 <div class="note">한도는 부모님이 정한 한 달 기준이에요. 90%를 넘으면 노랑, 넘으면 빨강.</div>
 </div></div>
 
-<div class="col"><p class="lab">B. 한 줄로 합쳐 보기<small>집 전체 한도 하나에 카드별 색을 쌓음</small></p><div class="ph">
+<div class="col"><p class="lab">B. 한 줄로 합쳐 보기<small>집 전체 한도 하나에 통장·카드별 색을 쌓음</small></p><div class="ph">
 <h2>아버님 댁 · 카드</h2><p class="sub">1월 20일까지 · 오늘 아침 9시 기준</p>
 <p class="big">$1,284 <span style="font-size:1.05rem;font-weight:700" class="muted">/ 한 달 $1,800</span></p>
 <p class="warn" style="font-weight:700;margin:2px 0 0">한도 안이에요 · $516 남음 — 다만 쓰는 속도가 조금 빨라요</p>
 <div class="bar" style="height:26px;margin:14px 0 4px"><i style="width:36%;background:var(--debit)"></i><i style="width:16%;background:#7fb2ee"></i><i style="width:19.3%;background:var(--credit)" class="end"></i><span class="cap" style="left:63.3%"></span></div>
 <div class="line muted" style="font-size:.85rem"><span>$0</span><span>$1,800</span></div>
-<div class="leg"><span><i style="background:var(--debit)"></i>데빗 1111</span><span><i style="background:#7fb2ee"></i>데빗 2222</span><span><i style="background:var(--credit)"></i>신용 3333</span></div>
-<p class="sec">카드마다</p>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 은행 · 1111</span><b>$648</b></div></div>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 신협 · 2222</span><b>$288</b></div></div>
+<div class="leg"><span><i style="background:var(--debit)"></i>통장 1111</span><span><i style="background:#7fb2ee"></i>통장 2222</span><span><i style="background:var(--credit)"></i>신용 3333</span></div>
+<p class="sec">통장·카드마다</p>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 은행 · 1111</span><b>$648</b></div></div>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 신협 · 2222</span><b>$288</b></div></div>
 <div class="card"><div class="line"><span class="nm"><span class="tag c">신용</span> 지어낸 카드사 · 3333</span><b>$348</b></div></div>
 <div class="note">검은 눈금은 한 달 중 오늘 위치(20일 = 63%). 막대가 눈금보다 길면 이 속도로는 한도를 넘을 수 있어요.</div>
 </div></div>
 
-<div class="col"><p class="lab">C. 데빗을 지키는 화면<small>평소와 다른 데빗 쓰임을 맨 위에, 그다음 날짜별</small></p><div class="ph">
+<div class="col"><p class="lab">C. 데빗을 지키는 화면<small>통장에서 나간 평소와 다른 돈을 맨 위에, 그다음 날짜별</small></p><div class="ph">
 <h2>아버님 댁 · 카드</h2><p class="sub">1월 20일까지 · 오늘 아침 9시 기준</p>
-<div class="ask"><b>! 한번 여쭤보세요 — 데빗 1건</b><br><span style="font-size:1.25rem;font-weight:800">$240</span> · 1월 19일 · 지어낸 상품권 가게<br><span class="muted" style="font-size:.92rem">처음 보는 곳에서 상품권으로 보이는 이름이에요. 데빗은 통장 돈이 바로 나가 되돌리기 어려워요.</span></div>
+<div class="ask"><b>! 한번 여쭤보세요 — 통장 1건</b><br><span style="font-size:1.25rem;font-weight:800">$240</span> · 1월 19일 · 지어낸 상품권 가게<br><span class="muted" style="font-size:.92rem">처음 보는 곳에서 상품권으로 보이는 이름이에요. 통장(데빗) 돈은 바로 나가 되돌리기 어려워요.</span></div>
 <p class="muted" style="margin:10px 0 0">이번 달 오늘까지</p>
-<div class="line"><span><span class="tag d">데빗</span> <b style="font-size:1.4rem">$936</b> <span class="muted">/ $1,200</span></span><span><span class="tag c">신용</span> <b style="font-size:1.4rem">$348</b> <span class="muted">/ $600</span></span></div>
+<div class="line"><span><span class="tag d">통장</span> <b style="font-size:1.4rem">$936</b> <span class="muted">/ $1,200</span></span><span><span class="tag c">신용</span> <b style="font-size:1.4rem">$348</b> <span class="muted">/ $600</span></span></div>
 <p class="sec">지난 7일 <small>(하루에 쓴 돈)</small></p>
 <div class="days"><span style="height:30%;background:var(--debit)"></span><span style="height:12%;background:var(--debit)"></span><span style="height:45%;background:var(--debit)"></span><span style="height:8%;background:var(--credit)"></span><span style="height:22%;background:var(--debit)"></span><span style="height:95%;background:#e0a000"></span><span style="height:18%;background:var(--credit)"></span></div>
 <div class="dl"><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span></div>
-<p class="sec">카드마다</p>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 은행 · 1111</span><b>$648</b></div></div>
-<div class="card"><div class="line"><span class="nm"><span class="tag d">데빗</span> 지어낸 신협 · 2222</span><b>$288</b></div></div>
+<p class="sec">통장·카드마다</p>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 은행 · 1111</span><b>$648</b></div></div>
+<div class="card"><div class="line"><span class="nm"><span class="tag d">통장</span> 지어낸 신협 · 2222</span><b>$288</b></div></div>
 <div class="card"><div class="line"><span class="nm"><span class="tag c">신용</span> 지어낸 카드사 · 3333</span><b>$348</b></div></div>
 <div class="note">신용카드는 카드 회사에 이의 제기(dispute)가 되니, 걱정은 데빗부터 챙겨요.</div>
 </div></div>
 </div>
-<p class="pick">도윤 추천: <b>C</b> — 대표 12-31 "데빗을 우리가 해결해 주는 게 좋겠다"에 가장 가깝고, A의 카드별 한도는 아래 "카드마다"에 막대로 붙일 수 있어요. 금액을 안 보기로 한 집은 금액 대신 "한도 안 / 거의 다 / 넘음"만 보입니다.</p>
+<p class="pick">도윤 추천: <b>C</b> — 대표 12-31 "데빗을 우리가 해결해 주는 게 좋겠다"에 가장 가깝고, A의 한도 막대는 아래 "통장·카드마다"에 붙일 수 있어요. "가게에서 쓴 돈"은 은행이 붙여 준 종류(음식·물건 등)로 가르는 어림이라 조금 틀릴 수 있어요(추정). 금액을 안 보기로 한 집은 금액 대신 "한도 안 / 거의 다 / 넘음"만 보입니다.</p>
 </body></html>
