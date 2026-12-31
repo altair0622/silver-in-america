@@ -109,11 +109,13 @@ function accountHomes(copy, bankAccounts) {
  * 알림 글과 기록(log)에는 넣지 않는다. 자료는 server/.data/alerts-view.json(git 제외)에 둔다.
  */
 const won = n => `$${Number(n).toLocaleString('en-US')}`;
-function reasonText(reasons, check, o = DEFAULTS) {
+// plain: 금액을 안 보기로 한 집 — "$500 넘게" 대신 "큰돈이"(지안 12-31)
+function reasonText(reasons, check, o = DEFAULTS, plain = false) {
+  const over = n => (plain ? '큰돈이' : `${won(n)} 넘게`);
   const say = {
-    'new-big': check ? `수표로 ${won(o.newBig)} 넘게 나갔어요. 수표는 받는 곳이 은행에 안 보여요.` : `처음 보는 곳으로 ${won(o.newBig)} 넘게 나갔어요.`,
+    'new-big': check ? `수표로 ${over(o.newBig)} 나갔어요. 수표는 받는 곳이 은행에 안 보여요.` : `처음 보는 곳으로 ${over(o.newBig)} 나갔어요.`,
     risky: '처음 보는 곳인데 기프트카드·코인·해외 송금으로 보이는 이름이에요.',
-    repeat: `처음 보는 곳으로 ${o.repeatDays}일 안에 여러 번, 합쳐서 ${won(o.repeatSum)} 넘게 나갔어요.`,
+    repeat: `처음 보는 곳으로 ${o.repeatDays}일 안에 여러 번, 합쳐서 ${over(o.repeatSum)} 나갔어요.`,
     spike: `늘 가던 곳인데 지금까지 가장 많았던 때보다 ${o.spikeTimes}배 넘게 나갔어요.`,
   };
   return reasons.map(r => say[r]).filter(Boolean);

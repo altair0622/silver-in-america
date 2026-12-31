@@ -13,6 +13,7 @@ const odd = tx('odd', '2026-04-01', 'ZELLE TO NEW MAN', 820, { merchant: 'Made U
 test('까닭 글: 규칙마다 우리말 한 줄, 수표는 받는 곳이 안 보인다고', () => {
   assert.deepEqual(A.reasonText(['new-big'], false), ['처음 보는 곳으로 $500 넘게 나갔어요.']);
   assert.match(A.reasonText(['new-big'], true)[0], /^수표로 \$500 넘게.*안 보여요/);
+  assert.deepEqual(A.reasonText(['new-big', 'repeat'], false, A.DEFAULTS, true), ['처음 보는 곳으로 큰돈이 나갔어요.', '처음 보는 곳으로 14일 안에 여러 번, 합쳐서 큰돈이 나갔어요.']);
   assert.equal(A.reasonText(['risky', 'spike'], false).length, 2);
 });
 
@@ -44,7 +45,7 @@ test('지난 목록과 합치기: 같은 거래 하나, 30일 지난 것 버림,
 
 const st = over => ({ month: '2026-04', today: '2026-04-02', items: [], later: [], prevMissed: [], counts: {}, bankOk: true, at: '2026-04-02T09:00:00Z',
   homes: [{ id: 'me', name: '우리 집' }, { id: 'dad', name: '아버님 댁' }],
-  alerts: [{ id: 'odd', date: '2026-04-01', name: 'Made Up Home Service', amount: 820, check: false, why: ['처음 보는 곳으로 $500 넘게 나갔어요.'], homeId: 'dad', home: '아버님 댁' },
+  alerts: [{ id: 'odd', date: '2026-04-01', name: 'Made Up Home Service', amount: 820, check: false, reasons: ['new-big'], why: ['처음 보는 곳으로 $500 넘게 나갔어요.'], homeId: 'dad', home: '아버님 댁' },
     { id: 'old', date: '2026-03-01', name: 'Too Old Shop', amount: 900, why: ['x'], homeId: 'dad' }], ...over });
 
 test('폰 /bills: 그 집 화면 맨 위에 어느 돈인지·왜, 14일 지난 것은 안 보임', () => {
@@ -65,6 +66,8 @@ test('다른 집 화면에는 한 줄 링크만, 금액을 안 보기로 한 집
   assert.match(hid, /<p class="big">큰돈<\/p>/);
   assert.doesNotMatch(hid, /\$820/);
   assert.match(hid, /금액을 안 보기로 했어요/);
+  assert.match(hid, /처음 보는 곳으로 큰돈이 나갔어요\./);
+  assert.doesNotMatch(hid, /\$500/); // 까닭 글에도 금액이 남지 않게(지안 12-31)
 });
 
 test('알림이 없으면 칸도 없다', () => {
