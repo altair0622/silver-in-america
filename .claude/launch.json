@@ -4,8 +4,22 @@
     {
       "name": "app",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8737", "--directory", "app"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8737",
+        "--directory",
+        "app"
+      ],
       "port": 8737
+    },
+    {
+      "name": "accounts",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/dev/silver-accounts/src/server.js"
+      ],
+      "port": 8795
     }
   ]
 }
